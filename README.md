@@ -1,36 +1,40 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# VEA SEO Dashboard
 
-## Getting Started
+Dashboard theo dõi SEO cho 27 website của VEA Group. Next.js 15 + Supabase.
 
-First, run the development server:
+- Đặc tả: [SPEC.md](SPEC.md) · Lộ trình: [ROADMAP.md](ROADMAP.md)
+- Bản demo gốc (HTML một file): [legacy/vea-seo-final.html](legacy/vea-seo-final.html)
+
+## Chạy nhanh (không cần Supabase)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm install
+npm run dev        # http://localhost:3000
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Khi chưa đặt `NEXT_PUBLIC_SUPABASE_URL`, app dùng **dữ liệu mô phỏng trong bộ nhớ** và bỏ qua đăng nhập (chỉ ở ngoài production). Giao diện luôn hiện banner "Dữ liệu mô phỏng".
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Chạy với Supabase
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+1. Tạo project Supabase, bật Google OAuth (Authentication → Providers).
+2. Copy `.env.example` → `.env.local`, điền URL, anon key, service role key.
+3. Áp migration và seed: `supabase db push` rồi chạy `supabase/seed.sql` (SQL Editor hoặc `psql`).
+4. Nạp dữ liệu mock: `npm run seed:mock`.
+5. `npm run dev`. Đăng nhập bằng email `@veagroup.global`.
 
-## Learn More
+## Lệnh
 
-To learn more about Next.js, take a look at the following resources:
+| Lệnh | Việc |
+|---|---|
+| `npm run dev` / `build` / `start` | Next.js |
+| `npm test` | Vitest: mock generator, luật cảnh báo, tổng hợp |
+| `npm run typecheck` / `lint` | Kiểm tra mã |
+| `npm run gen:seed` | Sinh lại `supabase/seed.sql` từ `src/lib/catalog.ts` |
+| `npm run seed:mock` | Nạp dữ liệu mock vào Supabase (từ chối chạy khi `APP_ENV=production`) |
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Cấu trúc
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `src/lib/providers`, `src/lib/mock`: nguồn dữ liệu (mock hiện có, live ở P5)
+- `src/lib/rules`: luật cảnh báo, gợi ý SEO, trạng thái deployed (hàm thuần, có test)
+- `src/lib/repo`: giao diện đọc dữ liệu; `supabase.ts` (RLS) hoặc `memory.ts` (dev)
+- `supabase/migrations`: schema + RLS · `supabase/seed.sql`: nhóm, 27 domain, luật mặc định

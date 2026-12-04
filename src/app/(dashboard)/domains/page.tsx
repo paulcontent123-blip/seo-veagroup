@@ -1,0 +1,42 @@
+import { DomainTable } from '@/components/DomainTable'
+import { Panel, PeriodPicker } from '@/components/ui'
+import { GROUPS } from '@/lib/catalog'
+import { parsePeriod } from '@/lib/period'
+import { getRepo } from '@/lib/repo'
+import { loadDomainRows } from '@/lib/views'
+
+type SP = Promise<Record<string, string | string[] | undefined>>
+
+export default async function DomainsPage({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams
+  const repo = await getRepo()
+  const period = parsePeriod(sp, repo.dataEnd())
+  const q = (typeof sp.q === 'string' ? sp.q : '').trim().toLowerCase()
+  const group = typeof sp.group === 'string' ? sp.group : ''
+
+  let rows = await loadDomainRows(repo, period)
+  if (q) rows = rows.filter(r => r.domain.hostname.includes(q) || r.domain.displayName.toLowerCase().includes(q))
+  if (group) rows = rows.filter(r => r.domain.groupSlug === group)
+  rows.sort((a, b) => b.cur.clicks - a.cur.clicks)
+
+  return (
+    <>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <h1 className="text-xl font-bold">Tất cả domain <span className="text-sm font-normal text-muted">({rows.length})</span></h1>
+        <PeriodPicker base="/domains" range={period.range} from={period.from} to={period.to}
+          extra={{ ...(q ? { q } : {}), ...(group ? { group } : {}) }} />
+      </div>
+      <form className="flex flex-wrap gap-2" action="/domains">
+        <input type="hidden" name="range" value={period.range === 'custom' ? '28' : period.range} />
+        <input name="q" defaultValue={q} placeholder="Tìm domain…" type="search"
+          className="min-w-52 flex-1 rounded-lg border border-line bg-bg2 px-3 py-2 text-sm" />
+        <select name="group" defaultValue={group} className="rounded-lg border border-line bg-bg2 px-3 py-2 text-sm">
+          <option value="">Tất cả nhóm</option>
+          {GROUPS.map(g => <option key={g.slug} value={g.slug}>{g.name}</option>)}
+        </select>
+        <button className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Lọc</button>
+      </form>
+      <Panel><DomainTable rows={rows} /></Panel>
+    </>
+  )
+}

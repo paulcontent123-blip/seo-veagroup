@@ -1,26 +1,26 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f0f2f7; --bg2: #ffffff; --card: #ffffff; --line: #dde0ea;
+  --fg: #111827; --muted: #6b7280;
+  --accent: #2563eb; --ok: #059669; --bad: #dc2626; --warn: #d97706;
+  color-scheme: light;
 }
-
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
 @media (prefers-color-scheme: dark) {
   :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+    --bg: #0f1117; --bg2: #171a23; --card: #1e2130; --line: #2a2f42;
+    --fg: #e8eaf0; --muted: #9ba3b8;
+    --accent: #4f8ef7; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+    color-scheme: dark;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@theme inline {
+  --color-bg: var(--bg); --color-bg2: var(--bg2); --color-card: var(--card); --color-line: var(--line);
+  --color-fg: var(--fg); --color-muted: var(--muted);
+  --color-accent: var(--accent); --color-ok: var(--ok); --color-bad: var(--bad); --color-warn: var(--warn);
+  --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14px; }
+.tabular { font-variant-numeric: tabular-nums; }
