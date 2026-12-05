@@ -45,7 +45,7 @@ on conflict (hostname) do nothing;
 insert into alert_rules (type, params) values
   ('click_drop', '{"window_days":7,"high_pct":20,"critical_pct":30}'::jsonb),
   ('position_drop', '{"window_days":7,"min_diff":1.5}'::jsonb),
-  ('slow_response', '{"threshold_ms":500,"high_ms":1000}'::jsonb),
+  ('slow_response', '{"threshold_ms":500,"high_ms":1000,"min_checks":3}'::jsonb),
   ('site_down', '{"consecutive":3}'::jsonb)
 on conflict (type) do nothing;
 

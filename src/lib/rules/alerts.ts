@@ -6,14 +6,14 @@ import type { GscDay, Severity, UptimeCheck } from '../types'
 export interface AlertParams {
   click_drop: { window_days: number; high_pct: number; critical_pct: number }
   position_drop: { window_days: number; min_diff: number }
-  slow_response: { threshold_ms: number; high_ms: number }
+  slow_response: { threshold_ms: number; high_ms: number; min_checks: number }
   site_down: { consecutive: number }
 }
 
 export const DEFAULT_ALERT_PARAMS: AlertParams = {
   click_drop: { window_days: 7, high_pct: 20, critical_pct: 30 },
   position_drop: { window_days: 7, min_diff: 1.5 },
-  slow_response: { threshold_ms: 500, high_ms: 1000 },
+  slow_response: { threshold_ms: 500, high_ms: 1000, min_checks: 3 },
   site_down: { consecutive: 3 },
 }
 
@@ -92,14 +92,15 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
       })
     }
     const okChecks = checks.filter(c => c.ok && c.responseMs != null)
-    if (okChecks.length) {
+    // Cần tối thiểu `min_checks` lần đo thành công: một lần chậm thoáng qua (hoặc do mạng nơi đo) không đủ để báo.
+    if (okChecks.length >= Math.max(1, params.slow_response.min_checks)) {
       const avg = okChecks.reduce((s, c) => s + (c.responseMs as number), 0) / okChecks.length
       if (avg > params.slow_response.threshold_ms) {
         out.push({
           hostname, type: 'slow_response',
           severity: avg > params.slow_response.high_ms ? 'high' : 'medium',
-          message: `Thời gian phản hồi trung bình ${Math.round(avg)} ms, vượt ngưỡng ${params.slow_response.threshold_ms} ms`,
-          metrics: { avgMs: avg },
+          message: `Thời gian phản hồi trung bình ${Math.round(avg)} ms (${okChecks.length} lần đo), vượt ngưỡng ${params.slow_response.threshold_ms} ms`,
+          metrics: { avgMs: avg, checks: okChecks.length },
         })
       }
     }
