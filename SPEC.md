@@ -142,7 +142,7 @@ Hệ thống tự sinh cảnh báo khi đồng bộ dữ liệu. Các quy tắc 
 ## 6. Xác thực và phân quyền
 
 - Toàn bộ site (kể cả tài nguyên tĩnh) nằm sau đăng nhập. Người chưa đăng nhập không thấy được cả danh sách domain.
-- Đề xuất: dùng **Cloudflare Access** (đăng nhập bằng email công ty), chỉ cho phép email thuộc `@veagroup.global`. Phương án thay thế: tự làm đăng nhập trong backend (mục 11, câu 2).
+- **Đã chốt (2026-12-04):** đăng nhập **email + mật khẩu** bằng Supabase Auth. **Không ai tự đăng ký được**: tài khoản chỉ do Admin tạo (Admin đặt mật khẩu ban đầu, người dùng bị buộc đổi ở lần đăng nhập đầu). Quên mật khẩu thì Admin đặt lại. Đăng nhập Google để dành, làm sau nếu có yêu cầu. Chi tiết: thay đổi 002 (thư mục `docs/` chỉ để local).
 - Backend kiểm tra vai trò ở **mọi** endpoint ghi hoặc đụng đến secret. Không chỉ ẩn nút trên giao diện.
 - Thêm `noindex` (thẻ meta và header) để công cụ tìm kiếm không index trang.
 
@@ -205,7 +205,7 @@ Giai đoạn 0 có thể xong trong nửa ngày. Các giai đoạn sau chưa ư�
 
 ## 10. Tiêu chí nghiệm thu
 
-1. Người chưa đăng nhập, hoặc đăng nhập bằng email ngoài `@veagroup.global`, không xem được bất kỳ nội dung nào của site.
+1. Người chưa đăng nhập, hoặc có tài khoản đã bị vô hiệu hóa, không xem được bất kỳ nội dung nào của site. Không ai tự tạo được tài khoản.
 2. Mở DevTools (tab Application, Network, Sources) không tìm thấy private key, mật khẩu hay API key ở bất kỳ đâu.
 3. Hai người dùng ở hai máy khác nhau thấy cùng một cấu hình và cùng số liệu.
 4. 27 domain hiển thị đúng nhóm, tên và số liệu GSC khớp với giao diện Search Console (sai lệch dưới 1% do chênh thời điểm).
@@ -217,7 +217,7 @@ Giai đoạn 0 có thể xong trong nửa ngày. Các giai đoạn sau chưa ư�
 ## 11. Câu hỏi mở (cần người yêu cầu trả lời)
 
 1. **Ai dùng?** Chỉ vài người nội bộ hay cả team, bao nhiêu người, ai là Admin?
-2. **Đăng nhập kiểu nào?** Cloudflare Access (email công ty), Google SSO của VEA, hay tự làm?
+2. ~~Đăng nhập kiểu nào?~~ **Đã chốt:** email + mật khẩu qua Supabase Auth, Admin tạo tài khoản.
 3. **Host ở đâu?** `veagroup.global` đang dùng Cloudflare hay nơi khác? Ai quản lý DNS để tạo bản ghi `seo`?
 4. **Worker KWP:** `kwp-proxy.xuongphimngontinh.workers.dev` thuộc ai? Được phép dùng lâu dài cho VEA không, hay VEA dựng proxy riêng?
 5. **Ngưỡng cảnh báo:** các ngưỡng trong mục 5.4 (20%, 30%, 1,5 bậc, 500 ms) có đúng ý, ai nhận cảnh báo, và có cần gửi qua email, Slack hay Telegram thay vì chỉ xem trên web?

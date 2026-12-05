@@ -16,7 +16,7 @@ const SECTIONS = [
   { title: 'Hệ thống', items: [item('/settings', 'Settings', '⚙')] },
 ]
 
-export function Sidebar({ criticalCount, userLabel }: { criticalCount: number; userLabel: string }) {
+export function Sidebar({ criticalCount, userLabel, isAdmin, canSignOut }: { criticalCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
   const path = usePathname()
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
 
@@ -30,7 +30,10 @@ export function Sidebar({ criticalCount, userLabel }: { criticalCount: number; u
         </div>
       </div>
       <div className="flex-1 space-y-4 px-2 pb-4">
-        {SECTIONS.map(s => (
+        {SECTIONS.map(s => ({
+          ...s,
+          items: s.title === 'Hệ thống' && isAdmin ? [...s.items, item('/settings/users', 'Người dùng', '☺')] : s.items,
+        })).map(s => (
           <div key={s.title}>
             <div className="px-2 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted">{s.title}</div>
             {s.items.map(i => (
@@ -48,7 +51,15 @@ export function Sidebar({ criticalCount, userLabel }: { criticalCount: number; u
           </div>
         ))}
       </div>
-      <div className="border-t border-line px-4 py-3 text-xs text-muted truncate">{userLabel}</div>
+      <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs text-muted">
+        <div className="truncate" title={userLabel}>{userLabel}</div>
+        {canSignOut && (
+          <div className="flex items-center gap-3">
+            <Link href="/account/password" className="hover:text-fg">Đổi mật khẩu</Link>
+            <form action="/auth/signout" method="post"><button className="hover:text-fg">Đăng xuất</button></form>
+          </div>
+        )}
+      </div>
     </nav>
   )
 }

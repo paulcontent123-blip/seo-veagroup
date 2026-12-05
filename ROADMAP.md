@@ -16,7 +16,7 @@ SPEC.md đề xuất Cloudflare Pages + Worker. Lộ trình này dùng Next 15 +
 | Hạng mục | SPEC v0.1 | Lộ trình này |
 |---|---|---|
 | Giao diện + backend | Trang tĩnh + Cloudflare Worker | Next.js 15: Server Components + Route Handlers |
-| Đăng nhập | Cloudflare Access | Supabase Auth (Google OAuth, chỉ `@veagroup.global`) |
+| Đăng nhập | Cloudflare Access | Supabase Auth (email + mật khẩu, tài khoản do Admin tạo, không có đăng ký công khai) |
 | Lưu dữ liệu và cấu hình | KV hoặc D1 | Supabase Postgres + RLS |
 | Dữ liệu giả | Chỉ `?demo=1` ở môi trường thử | **Mock là một nguồn dữ liệu chính thức** (provider), đồng hành với live. Production tắt mock. |
 | Hosting đề xuất | Cloudflare Pages | Vercel (Next 15 chạy tốt nhất ở đây). Có thể đổi, xem mục 9. |
@@ -32,13 +32,13 @@ Mục tiêu "không hiển thị số giả như số thật" trong SPEC vẫn g
 ```
                    ┌───────────────────────────────────────────┐
  Người dùng ─────► │ seo.veagroup.global  (Next.js 15, Vercel) │
- (Google login)    │  • Server Components đọc dữ liệu          │
+ (email + mật khẩu)│  • Server Components đọc dữ liệu          │
                    │  • Route Handlers: sync, uptime, export   │
                    └──────────────┬────────────────────────────┘
                                   │ @supabase/ssr (session cookie)
                                   ▼
  ┌─────────────────────────── Supabase ───────────────────────────┐
- │ Auth (Google, chặn email ngoài domain)   Postgres + RLS        │
+ │ Auth (email/mật khẩu, Admin tạo tài khoản) Postgres + RLS      │
  │ Vault (secret)                           pg_cron / Vercel Cron │
  └──────────────▲──────────────────────────────────────────────────┘
                 │ upsert (service role, chỉ chạy trên server)
@@ -59,7 +59,7 @@ Ba nguyên tắc xuyên suốt:
 | Thành phần | Vai trò |
 |---|---|
 | **Next.js app** | Giao diện (8 trang theo SPEC mục 5) và API nội bộ |
-| **Supabase Auth** | Đăng nhập Google, phân vai Viewer/Admin qua bảng `profiles` |
+| **Supabase Auth** | Đăng nhập email/mật khẩu, Admin tạo tài khoản, phân vai Viewer/Admin và trạng thái hoạt động/vô hiệu hóa qua bảng `profiles` |
 | **Supabase Postgres** | Lưu domain, snapshot GSC/GA4 theo ngày, cảnh báo, uptime, lịch sử đồng bộ |
 | **Provider layer** | Mock hoặc Live, cùng chuẩn dữ liệu đầu ra |
 | **Sync jobs** | Định kỳ kéo dữ liệu, ghi vào Postgres, sau đó chạy luật sinh cảnh báo |
@@ -224,7 +224,7 @@ $$;
 | `profiles` | Chỉ dòng của mình | Tất cả, đổi được `role` | |
 
 - Bật RLS cho **mọi** bảng, mặc định từ chối.
-- Chặn đăng ký ngoài domain bằng Auth Hook hoặc trigger `before insert on auth.users` (email phải kết thúc bằng `@veagroup.global`), ngoài ra còn đặt `hd=veagroup.global` ở Google OAuth cho tiện chọn tài khoản.
+- **Không có đăng ký công khai.** Tắt "Allow new users to sign up" ở Supabase Auth, và trigger `before insert on auth.users` chỉ chấp nhận user có `app_metadata.provisioned_by_admin` (chỉ service role ghi được). `is_member()`/`is_admin()` chỉ tính tài khoản `status = 'active'`. Trigger DB không cho mất Admin hoạt động cuối cùng.
 - Service role key chỉ có trong biến môi trường của server, không bao giờ có tiền tố `NEXT_PUBLIC_`.
 
 ---
@@ -279,8 +279,8 @@ Tác nhân: **Viewer (V)**, **Admin (A)**, **Hệ thống (H)** là các job ch�
 
 | ID | Use case | Tác nhân | Điều kiện đầu | Luồng chính | Kết quả |
 |---|---|---|---|---|---|
-| UC-01 | Đăng nhập | V, A | Có email `@veagroup.global` | Mở site → bấm đăng nhập Google → chọn tài khoản → quay về Overview | Có phiên. Email ngoài domain bị từ chối. |
-| UC-02 | Quản lý người dùng | A | Đã đăng nhập | Settings → Người dùng → đổi `role` | `profiles.role` đổi, ghi `audit_log` |
+| UC-01 | Đăng nhập | V, A | Admin đã tạo tài khoản | Mở site → nhập email, mật khẩu → (lần đầu) đổi mật khẩu → Overview | Có phiên. Sai thông tin hoặc tài khoản bị vô hiệu hóa thì bị từ chối. |
+| UC-02 | Quản lý người dùng | A | Đã đăng nhập | Settings → Người dùng → tạo tài khoản (email + mật khẩu ban đầu), đổi `role`, đặt lại mật khẩu, vô hiệu hóa/kích hoạt lại | Tài khoản/`profiles` đổi, ghi `audit_log` (không chứa mật khẩu) |
 | UC-03 | Xem Overview | V, A | Có dữ liệu | Mở trang chủ → xem KPI, biểu đồ 6 tháng, top domain, 3 cảnh báo mới nhất | Thấy tình hình toàn hệ thống |
 | UC-04 | Chọn khoảng ngày | V, A | | Nhập từ/đến hoặc bấm 28 ngày, 3 tháng, 6 tháng | Mọi số liệu trên trang tính lại theo kỳ |
 | UC-05 | Duyệt danh sách domain | V, A | | Vào "Tất cả" hoặc một nhóm → tìm theo tên, lọc theo nhóm → sắp xếp | Danh sách đã lọc |
@@ -327,7 +327,7 @@ vea-seo/
 ├─ src/
 │  ├─ app/
 │  │  ├─ (auth)/login/page.tsx
-│  │  ├─ auth/callback/route.ts
+│  │  ├─ auth/signout/route.ts
 │  │  ├─ (dashboard)/
 │  │  │  ├─ layout.tsx                 # sidebar, topbar, banner mock
 │  │  │  ├─ page.tsx                   # Overview
@@ -381,7 +381,7 @@ Tổng khoảng 9 tuần. Ở cuối P3 đã có bản demo dùng được với
 
 ### P0 — Nền tảng
 - Tạo repo Next 15, TypeScript, Tailwind, shadcn/ui. Cấu hình ESLint và CI.
-- Tạo project Supabase. Bật Google OAuth, hạn chế `@veagroup.global`. Tạo bảng `profiles` kèm trigger.
+- Tạo project Supabase. Bật Email provider, tắt đăng ký công khai. Tạo bảng `profiles` kèm trigger. Tạo Admin đầu tiên bằng `npm run bootstrap:admin`.
 - `middleware.ts` chặn mọi route khi chưa đăng nhập. Header bảo mật và `noindex`.
 - Deploy lên Vercel, trỏ `seo.veagroup.global` (cần quyền DNS, SPEC câu 3).
 - **Xong khi:** người ngoài domain không vào được. Người trong domain đăng nhập thấy trang trống kèm sidebar.

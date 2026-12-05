@@ -2,24 +2,33 @@ import { Sidebar } from '@/components/Sidebar'
 import { SourceBanner } from '@/components/ui'
 import { fmtDate } from '@/lib/format'
 import { getRepo } from '@/lib/repo'
-import { createClient, supabaseConfigured } from '@/lib/supabase/server'
+import { redirect } from 'next/navigation'
+import { supabaseConfigured } from '@/lib/supabase/server'
+import { getSessionProfile } from '@/lib/users/session'
 
 export const dynamic = 'force-dynamic'
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  let user = 'Chế độ dev (chưa cấu hình đăng nhập)'
+  let isAdmin = false
+  let authed = false
+  if (supabaseConfigured()) {
+    const me = await getSessionProfile()
+    if (!me) redirect('/login')
+    if (me.status !== 'active') redirect('/auth/signout?reason=disabled')
+    if (me.mustChangePassword) redirect('/account/password')
+    user = me.email
+    isAdmin = me.role === 'admin'
+    authed = true
+  }
+
   const repo = await getRepo()
   const [kind, alerts, last] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync()])
   const critical = alerts.filter(a => a.severity === 'critical' && a.status === 'open').length
 
-  let user = 'Chế độ dev (chưa cấu hình đăng nhập)'
-  if (supabaseConfigured()) {
-    const { data } = await (await createClient()).auth.getUser()
-    user = data.user?.email ?? ''
-  }
-
   return (
     <div className="flex min-h-screen">
-      <Sidebar criticalCount={critical} userLabel={user} />
+      <Sidebar criticalCount={critical} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
       <div className="min-w-0 flex-1">
         <SourceBanner kind={kind} />
         <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">

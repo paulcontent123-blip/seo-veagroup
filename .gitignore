@@ -45,3 +45,6 @@ next-env.d.ts
 
 # tài liệu làm việc nội bộ (spec/plan/review), không commit
 /docs/
+
+# Supabase CLI
+supabase/.temp/

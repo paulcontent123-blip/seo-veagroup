@@ -10,7 +10,8 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "gen:seed": "tsx scripts/gen-seed-sql.ts",
-    "seed:mock": "tsx --env-file=.env.local scripts/seed-mock.ts"
+    "seed:mock": "tsx --env-file=.env.local scripts/seed-mock.ts",
+    "bootstrap:admin": "tsx --env-file=.env.local scripts/bootstrap-admin.ts"
   },
   "dependencies": {
     "@supabase/ssr": "^0.12.7",

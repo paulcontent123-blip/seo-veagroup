@@ -1,9 +1,14 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
 
-const PUBLIC = ['/login', '/auth/callback']
+const PUBLIC = ['/login']
+
+/** Route cron tự xác thực bằng CRON_SECRET (jobs/guard.ts), không đi qua đăng nhập. Chỉ đúng prefix này. */
+const CRON_PREFIX = '/api/cron/'
 
 export async function middleware(request: NextRequest) {
+  if (request.nextUrl.pathname.startsWith(CRON_PREFIX)) return NextResponse.next()
+
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
 
