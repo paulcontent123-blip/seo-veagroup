@@ -59,6 +59,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
           </Link>
         ))}
       </div>
+      <p className="text-xs"><Link href="/audit?tab=rules#canh-bao" className="text-accent hover:underline">Xem quy tắc cảnh báo ⓘ</Link></p>
       <Panel>
         {list.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">Không có cảnh báo nào.</p>

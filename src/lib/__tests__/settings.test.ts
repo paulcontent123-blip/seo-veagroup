@@ -3,12 +3,12 @@ import { digest, parseRecipients, sendEmail } from '../notify/email'
 import { toCsv } from '../settings/csv'
 import { thresholdSchema, toRuleParams } from '../settings/thresholds'
 
-const good = { clickHigh: '20', clickCritical: '30', positionDiff: '1.5', slowMs: '500', slowHighMs: '1000', minChecks: '3', consecutive: '3' }
+const good = { clickHigh: '20', clickCritical: '30', positionDiff: '1.5', minClicks: '20', minImpressions: '100', slowMs: '500', slowHighMs: '1000', minChecks: '3', consecutive: '3' }
 
 describe('ngưỡng cảnh báo', () => {
   it('nhận số từ form và đổi sang params đúng tên cột', () => {
     const v = thresholdSchema.parse(good)
-    expect(toRuleParams(v).click_drop).toEqual({ high_pct: 20, critical_pct: 30 })
+    expect(toRuleParams(v).click_drop).toEqual({ high_pct: 20, critical_pct: 30, min_clicks: 20 })
     expect(toRuleParams(v).slow_response).toEqual({ threshold_ms: 500, high_ms: 1000, min_checks: 3 })
   })
   it('từ chối giá trị vô lý', () => {

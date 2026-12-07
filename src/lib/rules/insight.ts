@@ -22,6 +22,17 @@ export interface InsightInput {
 const MIN_IMPR = 300       // dưới mức này, số liệu từ khóa quá ít để kết luận
 const MIN_CLICKS = 100     // tổng clicks từ khóa tối thiểu để nói về mức tập trung
 const MAX_ITEMS = 6
+
+/** Mô tả các điều kiện trong buildInsight, hiển thị ở tab "Bộ quy tắc". Sửa luật thì sửa cả đây. */
+export const INSIGHT_RULES: { name: string; condition: string; tag: string }[] = [
+  { name: 'Phụ thuộc một từ khóa', condition: `Một từ khóa chiếm trên 30% clicks (tổng từ ${MIN_CLICKS} clicks, từ khóa đó từ ${MIN_IMPR} lượt hiển thị)`, tag: 'Cảnh báo' },
+  { name: 'Sắp vào top 3', condition: `Từ khóa hạng 4–10, từ ${MIN_IMPR} lượt hiển thị`, tag: 'Cơ hội' },
+  { name: 'Đẩy lên trang 1', condition: `Từ khóa hạng 11–20, từ ${MIN_IMPR} lượt hiển thị`, tag: 'Cơ hội' },
+  { name: 'CTR thấp so với vị trí', condition: `Từ khóa top 10, từ ${MIN_IMPR} lượt hiển thị, CTR dưới một nửa mức thường thấy ở vị trí đó (ước lượng)`, tag: 'Gợi ý' },
+  { name: 'CTR của cả website thấp', condition: 'Trên 1.000 lượt hiển thị và CTR dưới 2%; hoặc CTR dưới 1,5%', tag: 'Gợi ý' },
+  { name: 'Thứ hạng của cả website', condition: 'Vị trí trung bình 11–20: đẩy lên trang 1; trên 20: cải thiện nội dung và liên kết', tag: 'Gợi ý' },
+  { name: 'Nhiều hiển thị, gần như không ai bấm', condition: 'Trên 500 lượt hiển thị nhưng dưới 10 clicks', tag: 'Gợi ý' },
+]
 const abs = (n: number) => Math.abs(n).toFixed(1).replace('.', ',') + '%'
 const pos = (n: number) => n.toFixed(1).replace('.', ',')
 const expectedCtr = (p: number) => 0.32 / Math.pow(Math.max(p, 1), 0.95) // đường cong CTR theo vị trí (xấp xỉ)

@@ -88,6 +88,7 @@ export default async function SettingsPage() {
   const { params } = buildAlertConfig(ruleRows)
   const thresholds = {
     clickHigh: params.click_drop.high_pct, clickCritical: params.click_drop.critical_pct, positionDiff: params.position_drop.min_diff,
+    minClicks: params.click_drop.min_clicks, minImpressions: params.position_drop.min_impressions,
     slowMs: params.slow_response.threshold_ms, slowHighMs: params.slow_response.high_ms, minChecks: params.slow_response.min_checks,
     consecutive: params.site_down.consecutive,
   }

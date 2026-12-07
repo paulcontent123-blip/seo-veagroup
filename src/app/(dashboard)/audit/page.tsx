@@ -6,16 +6,41 @@ import { DEMO_SITE, loadLatestScans, loadPages } from '@/lib/seo/store'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { ScanButton } from './forms'
+import { RulesTab } from './RulesTab'
+import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
 
-export default async function AuditPage() {
+function Tabs({ active }: { active: 'results' | 'rules' }) {
+  return (
+    <div className="flex flex-wrap gap-2 border-b border-line text-sm">
+      {([['results', '/audit', 'Kết quả quét'], ['rules', '/audit?tab=rules', 'Bộ quy tắc']] as const).map(([v, href, l]) => (
+        <Link key={v} href={href} className={`-mb-px border-b-2 px-3 py-2 ${active === v ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted hover:text-fg'}`}>{l}</Link>
+      ))}
+    </div>
+  )
+}
+
+export default async function AuditPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const tab = (await searchParams).tab === 'rules' ? 'rules' : 'results'
   const repo = await getRepo()
   if (!repo.tasksSupported) {
     return <p className="rounded-xl border border-dashed border-line p-8 text-center text-sm text-muted">SEO Audit lưu kết quả trong Supabase nên cần kết nối Supabase.</p>
   }
   const sb = await createClient()
+  if (tab === 'rules') {
+    const [me, rules] = await Promise.all([getSessionProfile(), sb.from('alert_rules').select('type, params, enabled')])
+    if (rules.error) throw new Error(rules.error.message)
+    const { params, disabled } = buildAlertConfig((rules.data ?? []) as AlertRuleRow[])
+    return (
+      <>
+        <h1 className="sr-only">SEO Audit · Bộ quy tắc</h1>
+        <Tabs active="rules" />
+        <RulesTab params={params} disabled={disabled} isAdmin={me?.role === 'admin'} />
+      </>
+    )
+  }
   const [me, domains, scans, pages] = await Promise.all([getSessionProfile(), repo.listDomains(), loadLatestScans(sb), loadPages(sb)])
   const isAdmin = me?.role === 'admin'
 
@@ -32,6 +57,7 @@ export default async function AuditPage() {
 
   return (
     <>
+      <Tabs active="results" />
       <div>
         <h1 className="sr-only">SEO Audit</h1>
         <p className="text-xs text-muted">Quét HTML thật của các website (tối đa 20 trang mỗi web) và chỉ ra lỗi on-page. Phần này là dữ liệu thật, không phải mô phỏng.</p>

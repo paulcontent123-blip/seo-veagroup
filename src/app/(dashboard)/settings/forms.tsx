@@ -11,7 +11,9 @@ const plain = 'rounded-md border border-line bg-bg px-[18px] py-2 text-xs font-s
 const FIELDS: [name: string, text: string, step: string][] = [
   ['clickHigh', 'Click drop: báo khi giảm trên (%)', '1'],
   ['clickCritical', 'Click drop: mức Critical khi giảm trên (%)', '1'],
+  ['minClicks', 'Click drop: kỳ trước cần tối thiểu (clicks)', '1'],
   ['positionDiff', 'Position drop: tụt trên (bậc)', '0.1'],
+  ['minImpressions', 'Position drop: mỗi kỳ cần tối thiểu (lượt hiển thị)', '1'],
   ['slowMs', 'Response time: báo khi trung bình trên (ms)', '50'],
   ['slowHighMs', 'Response time: mức High khi trên (ms)', '50'],
   ['minChecks', 'Response time: số lần đo tối thiểu', '1'],

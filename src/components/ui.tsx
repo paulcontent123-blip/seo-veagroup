@@ -102,7 +102,7 @@ export function InsightPanel({ title, insight }: { title: string; insight: impor
     <section className="rounded-xl border border-accent/25 bg-gradient-to-br from-accent/10 to-transparent">
       <header className="flex items-center justify-between gap-3 px-4 pt-4">
         <h2 className="text-sm font-semibold">Nhận xét tự động — {title}</h2>
-        <span className="rounded bg-line px-2 py-0.5 text-[10px] text-muted" title="Phân tích sinh theo quy tắc từ số liệu của domain này">Theo quy tắc</span>
+        <Link href="/audit?tab=rules#nhan-xet" className="rounded bg-line px-2 py-0.5 text-[10px] text-muted hover:text-accent" title="Xem các quy tắc sinh ra nhận xét này">Theo quy tắc ⓘ</Link>
       </header>
       <div className="space-y-1 px-4 pb-2 pt-2 text-sm">
         {insight.summary.map((l, i) => <p key={i}>{l}</p>)}
