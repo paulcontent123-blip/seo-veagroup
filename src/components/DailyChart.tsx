@@ -4,8 +4,8 @@ import { Area, AreaChart, CartesianGrid, ReferenceArea, ResponsiveContainer, Too
 export interface Band { from: string; to: string; label: string }
 
 /** Clicks theo ngày; tô vùng kỳ cảnh báo (đậm) và kỳ liền trước (nhạt) khi có. */
-export function DailyChart({ data, alert, prev, height = 220 }: {
-  data: { date: string; clicks: number }[]; alert?: Band; prev?: Band; height?: number
+export function DailyChart({ data, alert, prev, height = 220, label = 'Clicks' }: {
+  data: { date: string; clicks: number }[]; alert?: Band; prev?: Band; height?: number; label?: string
 }) {
   const fmt = (n: number) => (n >= 1e3 ? (n / 1e3).toFixed(n >= 1e4 ? 0 : 1) + 'K' : String(n))
   const short = (d: string) => d.slice(8) + '/' + d.slice(5, 7)
@@ -21,7 +21,7 @@ export function DailyChart({ data, alert, prev, height = 220 }: {
           <Tooltip
             contentStyle={{ background: 'var(--card)', border: '1px solid var(--line)', borderRadius: 8, color: 'var(--fg)', fontSize: 12 }}
             labelFormatter={l => String(l).split('-').reverse().join('/')}
-            formatter={v => [Number(v).toLocaleString('vi-VN'), 'Clicks']}
+            formatter={v => [Number(v).toLocaleString('vi-VN'), label]}
           />
           <Area type="monotone" dataKey="clicks" stroke="var(--accent)" fill="var(--accent)" fillOpacity={0.15} strokeWidth={2} />
         </AreaChart>
