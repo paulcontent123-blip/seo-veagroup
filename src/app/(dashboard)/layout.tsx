@@ -29,13 +29,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
   }
 
   const repo = await getRepo()
-  const [kind, alerts, last] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync()])
+  const [kind, alerts, last, domains] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync(), repo.listDomains()])
   const critical = alerts.filter(a => a.severity === 'critical' && a.status === 'open').length
   const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar criticalCount={critical} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
+      <Sidebar domainCount={domains.length} criticalCount={critical} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
       <div className="min-w-0 flex-1">
         <Toaster />
         <Topbar canSync={authed && isAdmin} />

@@ -60,7 +60,7 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
   let rows = 0
   const errors: { hostname: string; error: string }[] = []
   let okCount = 0
-  let alerts: AlertCounts = { opened: 0, updated: 0, resolved: 0 }
+  let alerts: AlertCounts = { opened: 0, updated: 0, resolved: 0, newCritical: [] }
   let fatal: string | null = null
   const timings: { hostname: string; ms: number }[] = []
 

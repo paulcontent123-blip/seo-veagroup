@@ -10,14 +10,14 @@ const SECTIONS = [
   { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), item('/alerts', 'Alerts', '⚡'), ...(TASKS_ENABLED ? [item('/tasks', 'Việc cần làm', '☑')] : [])] },
   {
     title: 'Domains',
-    items: [item('/domains', `Tất cả (${GROUPS.reduce((n, g) => n + g.domains.length, 0)})`, '⊞'),
+    items: [item('/domains', 'Tất cả', '⊞'),
       ...GROUPS.map(g => item(`/groups/${g.slug}`, g.name, '◉'))],
   },
   { title: 'Phân tích', items: [item('/audit', 'SEO Audit', '✓'), item('/ga4', 'GA4 Analytics', '◎'), item('/keywords', 'Keywords & Uptime', '⌕'), item('/competitors', 'Competitor', '⚔')] },
   { title: 'Hệ thống', items: [item('/settings', 'Settings', '⚙')] },
 ]
 
-export function Sidebar({ criticalCount, taskCount, userLabel, isAdmin, canSignOut }: { criticalCount: number; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
+export function Sidebar({ domainCount, criticalCount, taskCount, userLabel, isAdmin, canSignOut }: { domainCount: number; criticalCount: number; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
   const path = usePathname()
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
 
@@ -43,7 +43,7 @@ export function Sidebar({ criticalCount, taskCount, userLabel, isAdmin, canSignO
                 className={`flex items-center gap-2 rounded-lg px-2 py-[7px] text-xs font-medium ${active(i.href) ? 'bg-accent/10 text-accent' : 'text-muted hover:bg-line/50 hover:text-fg'}`}
               >
                 <span className="w-4 text-center text-sm">{i.ico}</span>
-                <span className="flex-1 truncate">{i.label}</span>
+                <span className="flex-1 truncate">{i.href === '/domains' ? `${i.label} (${domainCount})` : i.label}</span>
                 {i.href === '/alerts' && criticalCount > 0 && (
                   <span className="rounded-full bg-bad px-1.5 text-[10px] font-bold text-white">{criticalCount}</span>
                 )}

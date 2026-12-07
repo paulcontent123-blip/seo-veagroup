@@ -30,7 +30,8 @@ export function profileOf(hostname: string): DomainProfile {
   const g = groupOf(hostname)?.slug ?? 'thue'
   return {
     hostname,
-    hasData: !NO_DATA_HOSTS.has(hostname),
+    // Chỉ domain trong danh mục gốc mới có số mô phỏng: domain Admin tự thêm không được gán số giả.
+    hasData: !NO_DATA_HOSTS.has(hostname) && ALL_HOSTNAMES.includes(hostname),
     baseClicks: Math.round(GROUP_BASE[g] * between(hostname + '|base', 0.5, 1.7)),
     trend: between(hostname + '|trend', -0.15, 0.45),
     ctr: between(hostname + '|ctr', 0.02, 0.045),
@@ -131,7 +132,7 @@ export function generateQueries(
 // ───────── GA4 ─────────
 /** Property GA4 mô phỏng: nhóm Booking dùng chung 1 property để thử mapping nhiều-một. */
 export function mockPropertyOf(hostname: string): { propertyId: string; displayName: string } | null {
-  if (NO_DATA_HOSTS.has(hostname)) return null
+  if (NO_DATA_HOSTS.has(hostname) || !ALL_HOSTNAMES.includes(hostname)) return null
   const g = groupOf(hostname)?.slug
   if (g === 'booking') return { propertyId: '400000001', displayName: 'GA4 · Booking network' }
   return { propertyId: String(300000000 + (Math.floor(rnd(hostname + '|prop') * 9e6))), displayName: `GA4 · ${hostname}` }

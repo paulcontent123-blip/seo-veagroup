@@ -7,7 +7,7 @@ import { GROUPS } from '@/lib/catalog'
 
 const TITLES: [string, string][] = [
   ['/alerts', 'Cảnh báo'], ['/audit', 'SEO Audit'], ['/ga4', 'GA4 Analytics'], ['/keywords', 'Keywords & Uptime'],
-  ['/competitors', 'Competitor Research'], ['/settings/users', 'Người dùng'], ['/settings', 'Settings'], ['/tasks', 'Việc cần làm'],
+  ['/competitors', 'Competitor Research'], ['/settings/users', 'Người dùng'], ['/settings/domains', 'Quản lý Domain'], ['/settings', 'Settings'], ['/tasks', 'Việc cần làm'],
 ]
 
 function titleOf(path: string): string {
@@ -34,7 +34,7 @@ export function Topbar({ canSync }: { canSync: boolean }) {
   const path = usePathname()
   const [pending, start] = useTransition()
   return (
-    <div className="sticky top-0 z-30 flex h-[50px] items-center gap-3 border-b border-line bg-bg2 px-5">
+    <div className="no-print sticky top-0 z-30 flex h-[50px] items-center gap-3 border-b border-line bg-bg2 px-5">
       <div className="truncate text-sm font-bold">{titleOf(path)}</div>
       <div className="ml-auto flex items-center gap-2">
         {canSync && (

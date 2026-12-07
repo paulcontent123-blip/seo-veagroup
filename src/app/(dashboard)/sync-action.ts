@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { runSync } from '@/lib/jobs/sync'
 import { runUptime } from '@/lib/jobs/uptime'
+import { notifyCritical } from '@/lib/notify/email'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { writeAuditLog } from '@/lib/users/admin-api'
 import { requireAdmin } from '@/lib/users/session'
@@ -17,6 +18,7 @@ export async function syncNow(): Promise<SyncState> {
     const out = await runSync(sb, { APP_ENV: process.env.APP_ENV, DATA_SOURCE: process.env.DATA_SOURCE })
     if (out.kind === 'rejected') return { error: out.reason }
     const up = await runUptime(sb)
+    await notifyCritical(sb, [...out.alerts.newCritical, ...up.alerts.newCritical])
     await writeAuditLog(g.me.userId, 'data.sync', 'sync_run', out.runId, { status: out.status, rows: out.rowsUpserted, up: up.up, down: up.down })
     revalidatePath('/', 'layout')
     if (out.status === 'failed') return { error: 'Đồng bộ thất bại, xem log máy chủ' }

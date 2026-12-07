@@ -56,3 +56,10 @@ main button, main a.rounded-lg { font-size: 12px; font-weight: 600; }
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }
 .toast { animation: toast-in .18s ease-out; }
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Bản in / PDF: chỉ giữ nội dung */
+@media print {
+  nav, .no-print, .toast { display: none !important; }
+  body { background: #fff; }
+  main { max-width: none !important; padding: 0 !important; }
+}

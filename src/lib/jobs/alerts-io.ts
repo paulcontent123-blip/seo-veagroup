@@ -4,7 +4,11 @@ import { reconcileAlerts, type ActiveAlert } from './reconcile-alerts'
 import { buildAlertConfig, ALERT_TYPES, type AlertRuleRow } from './rules-config'
 import type { GscDay, UptimeCheck } from '../types'
 
-export interface AlertCounts { opened: number; updated: number; resolved: number }
+export interface AlertCounts {
+  opened: number; updated: number; resolved: number
+  /** Cảnh báo Critical vừa mở, dùng để gửi email. */
+  newCritical: { hostname: string; message: string }[]
+}
 export interface DomainRef { id: string; hostname: string }
 
 export async function loadAlertConfig(sb: SupabaseClient) {
@@ -62,7 +66,10 @@ export async function applyAlerts(
     const { error } = await sb.from('alerts').update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: null }).in('id', toResolve)
     if (error) throw new Error(`alerts resolve: ${error.message}`)
   }
-  return { opened: toInsert.length, updated: toUpdate.length, resolved: toResolve.length }
+  return {
+    opened: toInsert.length, updated: toUpdate.length, resolved: toResolve.length,
+    newCritical: toInsert.filter(d => d.severity === 'critical').map(d => ({ hostname: d.hostname, message: d.message })),
+  }
 }
 
 export const SYNC_ALERT_SCOPE: ReadonlySet<string> = new Set(ALERT_TYPES)

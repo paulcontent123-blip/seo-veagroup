@@ -1,6 +1,7 @@
 import { createAdminClient } from '@/lib/supabase/admin'
 import { cronGuard, json } from '@/lib/jobs/guard'
 import { runSync } from '@/lib/jobs/sync'
+import { notifyCritical } from '@/lib/notify/email'
 
 export const dynamic = 'force-dynamic'
 export const runtime = 'nodejs'
@@ -10,8 +11,10 @@ export async function GET(request: Request) {
   const denied = cronGuard(request)
   if (denied) return denied
   try {
-    const out = await runSync(createAdminClient(), { APP_ENV: process.env.APP_ENV, DATA_SOURCE: process.env.DATA_SOURCE })
+    const sb = createAdminClient()
+    const out = await runSync(sb, { APP_ENV: process.env.APP_ENV, DATA_SOURCE: process.env.DATA_SOURCE })
     if (out.kind === 'rejected') return json({ error: out.reason }, out.status)
+    await notifyCritical(sb, out.alerts.newCritical)
     return json({
       runId: out.runId, status: out.status, domains: out.domains, rowsUpserted: out.rowsUpserted,
       durationMs: out.durationMs, slowest: out.slowest,
