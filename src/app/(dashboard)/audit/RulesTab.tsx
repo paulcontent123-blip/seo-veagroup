@@ -47,8 +47,9 @@ export function RulesTab({ params, disabled, isAdmin }: { params: AlertParams; d
 
       <div id="quet-trang" className="scroll-mt-16">
         <Panel title="Lỗi khi quét trang" sub="Đọc HTML thật của tối đa 20 trang mỗi website. Mức độ ưu tiên do hệ thống đặt.">
-          <Table head={['Lỗi', 'Mức', 'Điều kiện', 'Cách sửa', 'Cơ sở']} rows={RULE_CATALOG.map(r => [
+          <Table head={['Lỗi', 'Tiêu chí', 'Mức', 'Điều kiện', 'Cách sửa', 'Cơ sở']} rows={RULE_CATALOG.map(r => [
             ISSUE_LABEL[r.code],
+            <span key="c" className="whitespace-nowrap text-xs text-muted">{r.criteria.join(', ') || '–'}</span>,
             <Tag key="s" text={SEV[r.severity][0]} cls={SEV[r.severity][1]} />,
             r.condition,
             HOW_TO[r.code] ?? (r.code.startsWith('title') ? 'Đặt tiêu đề riêng, đúng nội dung, vừa độ dài' : 'Viết mô tả riêng, đúng nội dung, vừa độ dài'),
@@ -64,7 +65,7 @@ export function RulesTab({ params, disabled, isAdmin }: { params: AlertParams; d
       </div>
 
       <p className="text-xs text-muted">
-        Các con số là ngưỡng của hệ thống, không phải quy định của Google. &ldquo;Hướng dẫn Google&rdquo; nghĩa là việc nên làm phù hợp tài liệu công khai của Google, không phải đánh giá do Google trả về.
+        Cột &ldquo;Tiêu chí&rdquo; là mã trong checklist SEO mà luật có liên quan, thường chỉ kiểm được một phần: không có lỗi chưa có nghĩa là đạt tiêu chí. Các con số là ngưỡng của hệ thống, không phải quy định của Google. &ldquo;Hướng dẫn Google&rdquo; nghĩa là việc nên làm phù hợp tài liệu công khai của Google, không phải đánh giá do Google trả về.
       </p>
     </>
   )

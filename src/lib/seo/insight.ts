@@ -1,7 +1,8 @@
 // Bổ sung nhận xét tự động bằng kết quả SEO Audit (trang thật đã quét). Không dùng AI, không bịa số.
 import type { Insight, InsightItem } from '../rules/insight'
 import type { PageData } from './parse'
-import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, type IssueCode, type IssueSeverity } from './rules'
+import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, SITE_CODES, type IssueCode, type IssueSeverity } from './rules'
+import type { SiteChecks } from './site-checks'
 
 const ADVICE: Partial<Record<IssueCode, string>> = {
   title_duplicate: 'Đặt tiêu đề riêng, mô tả đúng nội dung của từng trang.',
@@ -17,9 +18,9 @@ const MAX_AUDIT = 4
 const MAX_ITEMS = 7
 
 /** Gom lỗi theo loại, nặng và phổ biến trước. */
-export function auditItems(pages: PageData[]): InsightItem[] {
+export function auditItems(pages: PageData[], site?: SiteChecks | null): InsightItem[] {
   const groups = new Map<IssueCode, { severity: IssueSeverity; urls: Set<string> }>()
-  for (const i of findIssues(pages)) {
+  for (const i of findIssues(pages, site)) {
     const g = groups.get(i.code) ?? { severity: i.severity, urls: new Set<string>() }
     g.urls.add(i.url)
     groups.set(i.code, g)
@@ -29,13 +30,14 @@ export function auditItems(pages: PageData[]): InsightItem[] {
     .slice(0, MAX_AUDIT)
     .map(([code, g]) => ({
       kind: KIND[g.severity],
-      text: `${ISSUE_LABEL[code]}: ${g.urls.size}/${pages.length} trang đã quét. ${ADVICE[code] ?? HOW_TO[code] ?? ''}`.trim(),
+      text: `${ISSUE_LABEL[code]}${SITE_CODES.has(code) ? '.' : `: ${g.urls.size}/${pages.length} trang đã quét.`} ${ADVICE[code] ?? HOW_TO[code] ?? ''}`.trim(),
     }))
 }
 
 export interface AuditContext {
   hasData: boolean
   pages: PageData[]
+  site?: SiteChecks | null
   /** Email service account (chỉ truyền cho Admin) để hướng dẫn cấp quyền. */
   serviceEmail: string | null
 }
@@ -43,11 +45,11 @@ export interface AuditContext {
 export function enrichInsight(base: Insight, ctx: AuditContext): Insight {
   const summary = [...base.summary]
   if (ctx.pages.length) {
-    const c = countBySeverity(findIssues(ctx.pages))
+    const c = countBySeverity(findIssues(ctx.pages, ctx.site))
     summary.push(`SEO Audit đã quét ${ctx.pages.length} trang: ${c.high} lỗi mức cao, ${c.medium} mức vừa, ${c.low} mức thấp.`)
   }
 
-  const audit: InsightItem[] = ctx.pages.length ? auditItems(ctx.pages)
+  const audit: InsightItem[] = ctx.pages.length ? auditItems(ctx.pages, ctx.site)
     : [{ kind: 'info', text: 'Chưa có kết quả quét trang. Bấm "Quét SEO domain này" để xem lỗi on-page.' }]
   // Khi chưa có số GSC, các gợi ý chung theo ngành không giúp gì: thay bằng việc cần làm cụ thể.
   const access: InsightItem[] = ctx.hasData ? [] : [{

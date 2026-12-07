@@ -1,5 +1,19 @@
 import * as cheerio from 'cheerio'
 
+/** Dữ kiện thêm (spec 007). Bản quét cũ không có thì các luật liên quan im lặng. */
+export interface PageExtra {
+  rawCanonical: string | null
+  canonicalCount: number
+  robotsMetaCount: number
+  viewport: boolean
+  lang: string | null
+  mixed: number
+  /** Có dấu vết GA4 hoặc Google Tag Manager trong HTML. */
+  analytics?: boolean
+  finalUrl?: string
+  inSitemap?: boolean
+}
+
 /** Dữ liệu SEO đọc từ HTML máy chủ trả về (không chạy JavaScript, giống lần đọc đầu của bot). */
 export interface PageData {
   url: string
@@ -17,6 +31,7 @@ export interface PageData {
   images: number
   imagesNoAlt: number
   textSample: string             // đoạn văn đầu, dùng làm nguyên liệu gợi ý
+  extra?: PageExtra
 }
 
 const clean = (s: string | undefined | null) => {
@@ -55,7 +70,21 @@ export function parsePage(html: string, url: string, status: number, xRobotsTag:
     try { collectTypes(JSON.parse($(el).text()), types) } catch { /* JSON-LD hỏng: coi như không có */ }
   })
   const imgs = $('img').toArray()
-  let canonical = clean($('link[rel="canonical" i]').first().attr('href'))
+  const canonicals = $('link[rel="canonical" i]')
+  let canonical = clean(canonicals.first().attr('href'))
+  const extra: PageExtra = {
+    rawCanonical: cap(canonical, 1000),
+    canonicalCount: canonicals.length,
+    robotsMetaCount: $('meta[name="robots" i]').length,
+    viewport: /width\s*=\s*device-width/i.test(meta('meta[name="viewport" i]') ?? ''),
+    lang: clean($('html').attr('lang')),
+    // Tìm trong toàn bộ HTML: Next.js có thể chỉ để mã đo trong dữ liệu nạp trang, chưa thành thẻ <script>.
+    analytics: /googletagmanager\.com|google-analytics\.com|\bG-[A-Z0-9]{8,12}\b|\bGTM-[A-Z0-9]{5,9}\b|\b(gaId|gtmId)\b/.test(html),
+    mixed: url.startsWith('https://')
+      ? $('img[src], script[src], iframe[src], video[src], audio[src], source[src], link[rel="stylesheet" i][href]').toArray()
+        .filter(el => /^http:\/\//i.test(($(el).attr('src') ?? $(el).attr('href') ?? '').trim())).length
+      : 0,
+  }
   if (canonical) { try { canonical = new URL(canonical, url).href } catch { /* giữ nguyên chuỗi lạ */ } }
 
   // Next có thể đưa <title>/<meta> vào cuối body khi stream metadata, nên không giới hạn trong <head>.
@@ -71,5 +100,6 @@ export function parsePage(html: string, url: string, status: number, xRobotsTag:
     hasOgImage: !!meta('meta[property="og:image" i]'), jsonld: [...types].slice(0, 10),
     images: imgs.length, imagesNoAlt: imgs.filter(el => $(el).attr('alt') === undefined).length,
     textSample: paragraph.slice(0, 400),
+    extra,
   }
 }

@@ -1,7 +1,8 @@
 // Đọc/ghi kết quả quét. Dùng được với client phiên người dùng (RLS) lẫn service role (script audit-all).
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { crawlSite, type Target } from './crawl'
-import type { PageData } from './parse'
+import type { PageData, PageExtra } from './parse'
+import type { SiteChecks } from './site-checks'
 
 export const DEMO_SITE = 'demo'
 export const appBaseUrl = () => process.env.APP_BASE_URL || 'http://localhost:3000'
@@ -45,7 +46,10 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
     if (up.error) throw new Error(up.error.message)
     const del = await sb.from('seo_pages').delete().eq('site', site).lt('scanned_at', at)
     if (del.error) throw new Error(del.error.message)
-    await finish({ status: 'success', pages: rows.length, notes: result.notes })
+    const checks: Checks = { site: result.site, pages: Object.fromEntries(result.pages.flatMap(p => p.extra ? [[p.url, p.extra]] : [])) }
+    const done = await finish({ status: 'success', pages: rows.length, notes: result.notes, checks })
+    // Chưa áp migration cột `checks`: vẫn ghi nhận lượt quét, chỉ thiếu các kiểm tra mới.
+    if (done.error) await finish({ status: 'success', pages: rows.length, notes: result.notes })
     return { pages: rows.length }
   } catch (e) {
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 500)
@@ -54,7 +58,30 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
   }
 }
 
-export async function loadPages(sb: SupabaseClient, site?: string): Promise<{ site: string; page: PageData }[]> {
+interface Checks { site?: SiteChecks; pages?: Record<string, PageExtra> }
+
+/** Dữ kiện của lượt quét thành công gần nhất từng site. Chưa áp migration thì coi như không có. */
+async function loadChecks(sb: SupabaseClient, site?: string): Promise<Map<string, Checks>> {
+  let q = sb.from('seo_scans').select('site, checks').eq('status', 'success').order('started_at', { ascending: false }).limit(site ? 1 : 300)
+  if (site) q = q.eq('site', site)
+  const { data, error } = await q
+  const out = new Map<string, Checks>()
+  if (error) {
+    if (/checks/.test(error.message)) return out
+    throw new Error(error.message)
+  }
+  for (const r of data ?? []) if (!out.has(r.site as string)) out.set(r.site as string, (r.checks ?? {}) as Checks)
+  return out
+}
+
+/** Trang đã quét kèm dữ kiện cấp website, để truyền vào findIssues. */
+export async function loadAudit(sb: SupabaseClient, site?: string) {
+  const [rows, checks] = await Promise.all([loadPages(sb, site), loadChecks(sb, site)])
+  for (const r of rows) r.page.extra = checks.get(r.site)?.pages?.[r.page.url]
+  return { rows, siteChecks: new Map([...checks].map(([k, v]) => [k, v.site ?? null])) }
+}
+
+async function loadPages(sb: SupabaseClient, site?: string): Promise<{ site: string; page: PageData }[]> {
   const out: { site: string; page: PageData }[] = []
   for (let from = 0; ; from += 1000) {
     let q = sb.from('seo_pages').select('*').order('site').order('url').range(from, from + 999)
@@ -68,7 +95,7 @@ export async function loadPages(sb: SupabaseClient, site?: string): Promise<{ si
 
 /** Lượt quét gần nhất của từng site. */
 export async function loadLatestScans(sb: SupabaseClient): Promise<Map<string, ScanRow>> {
-  const { data, error } = await sb.from('seo_scans').select('*').order('started_at', { ascending: false }).limit(300)
+  const { data, error } = await sb.from('seo_scans').select('site, started_at, status, pages, notes, error').order('started_at', { ascending: false }).limit(300)
   if (error) throw new Error(error.message)
   const out = new Map<string, ScanRow>()
   for (const r of data ?? []) if (!out.has(r.site as string)) out.set(r.site as string, scanRow(r))

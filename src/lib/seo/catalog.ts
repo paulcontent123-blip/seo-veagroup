@@ -1,5 +1,5 @@
 // Mô tả bộ luật quét trang để hiển thị. Mức độ phải khớp với findIssues (có test canh).
-import { DESC_MAX, DESC_MIN, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
+import { DESC_MAX, DESC_MIN, HOME_CANONICAL_MIN, SSL_HIGH_DAYS, SSL_WARN_DAYS, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
 
 export interface RuleInfo {
   code: IssueCode
@@ -7,9 +7,11 @@ export interface RuleInfo {
   condition: string
   /** true: phù hợp hướng dẫn công khai của Google; false: thông lệ trong nghề SEO. */
   google: boolean
+  /** Mã trong checklist SEO mà luật này liên quan (thường chỉ kiểm một phần). */
+  criteria: string[]
 }
 
-export const RULE_CATALOG: RuleInfo[] = [
+const BASE: Omit<RuleInfo, 'criteria'>[] = [
   { code: 'http_error', severity: 'high', google: true, condition: 'Trang trong sitemap trả mã 400 trở lên hoặc không tải được' },
   { code: 'noindex', severity: 'high', google: true, condition: 'Trang có noindex (thẻ meta hoặc header)' },
   { code: 'title_missing', severity: 'high', google: true, condition: 'Không có thẻ <title>' },
@@ -23,6 +25,48 @@ export const RULE_CATALOG: RuleInfo[] = [
   { code: 'canonical_missing', severity: 'medium', google: true, condition: 'Không khai báo canonical' },
   { code: 'h1_multiple', severity: 'low', google: false, condition: 'Có từ hai thẻ H1 trở lên (Google cho biết điều này không phải vấn đề lớn)' },
   { code: 'og_missing', severity: 'low', google: false, condition: 'Thiếu og:title hoặc og:image' },
-  { code: 'jsonld_missing', severity: 'low', google: true, condition: 'Không có dữ liệu cấu trúc JSON-LD (khuyến khích, không bắt buộc)' },
+  { code: 'jsonld_missing', severity: 'low', google: true, condition: 'Không có dữ liệu cấu trúc JSON-LD (khuyến khích, không bắt buộc; không kiểm từng trường)' },
   { code: 'img_alt', severity: 'low', google: true, condition: 'Ảnh không có thuộc tính alt' },
+  { code: 'robots_blocks', severity: 'high', google: true, condition: 'robots.txt không cho Googlebot đọc trang chủ hoặc URL trong sitemap' },
+  { code: 'robots_error', severity: 'high', google: true, condition: '/robots.txt trả 5xx hoặc không tải được' },
+  { code: 'bingbot_blocked', severity: 'high', google: false, condition: 'robots.txt không cho Bingbot đọc trang chủ hoặc URL trong sitemap' },
+  { code: 'canonical_target_bad', severity: 'high', google: true, condition: 'Trang đích của canonical lỗi, bị chuyển hướng hoặc noindex (kiểm tối đa 10 đích)' },
+  { code: 'ssl_invalid', severity: 'high', google: false, condition: `Chứng chỉ (www và không www) không hợp lệ hoặc còn từ ${SSL_HIGH_DAYS} ngày trở xuống` },
+  { code: 'ssl_expiring', severity: 'medium', google: false, condition: `Chứng chỉ còn từ ${SSL_WARN_DAYS} ngày trở xuống` },
+  { code: 'robots_invalid', severity: 'medium', google: false, condition: '/robots.txt không trả 200, trả HTML hoặc lớn hơn 500 KiB' },
+  { code: 'http_redirect', severity: 'medium', google: true, condition: 'http không chuyển một bước 301/308 tới địa chỉ https chính' },
+  { code: 'sitemap_redirect', severity: 'medium', google: true, condition: 'URL trong sitemap bị chuyển hướng' },
+  { code: 'canonical_not_self', severity: 'medium', google: false, condition: 'Canonical cùng website nhưng không trỏ về chính trang' },
+  { code: 'canonical_not_https', severity: 'medium', google: true, condition: 'Canonical viết tương đối hoặc dùng http://' },
+  { code: 'canonical_multiple', severity: 'medium', google: true, condition: 'Có hơn một thẻ canonical (không kiểm vị trí trong <head>)' },
+  { code: 'robots_meta_multiple', severity: 'medium', google: false, condition: 'Có hơn một thẻ meta robots' },
+  { code: 'snippet_blocked', severity: 'medium', google: true, condition: 'Trang có nosnippet hoặc max-snippet:0' },
+  { code: 'viewport_missing', severity: 'medium', google: true, condition: 'Không có viewport width=device-width' },
+  { code: 'mixed_content', severity: 'medium', google: true, condition: 'Trang https tải ảnh, script, CSS hoặc iframe qua http' },
+  { code: 'robots_no_sitemap', severity: 'low', google: true, condition: 'robots.txt không khai báo Sitemap:, khai báo không đầy đủ hoặc sitemap không mở được' },
+  { code: 'lang_missing', severity: 'low', google: false, condition: 'Thẻ <html> không có lang (không kiểm đúng ngôn ngữ)' },
+  { code: 'url_format', severity: 'low', google: true, condition: 'Đường dẫn có gạch dưới hoặc chữ hoa' },
+  { code: 'home_schema', severity: 'low', google: false, condition: 'Trang chủ thiếu JSON-LD Organization hoặc WebSite' },
+  { code: 'canonical_to_home', severity: 'high', google: true, condition: `Từ ${HOME_CANONICAL_MIN} trang con trở lên cùng canonical về trang chủ` },
+  { code: 'canonical_pagination', severity: 'medium', google: true, condition: 'Trang 2 trở đi (?page=, /page/) canonical về trang khác số' },
+  { code: 'analytics_missing', severity: 'medium', google: false, condition: 'HTML không có mã GA4 hay Tag Manager (không kiểm được GA4 cài bên trong Tag Manager)' },
+  { code: 'soft_404', severity: 'medium', google: true, condition: 'Địa chỉ không tồn tại vẫn trả 200' },
+  { code: 'host_duplicate', severity: 'medium', google: true, condition: 'Bản www và không www cùng trả 200' },
 ]
+
+const CRITERIA: Partial<Record<IssueCode, string[]>> = {
+  http_error: ['CI-024', 'CI-017'], noindex: ['CI-007', 'CI-008', 'CI-009', 'CI-017'], title_missing: ['ND-001'], title_duplicate: ['ND-001'],
+  title_length: ['ND-004'], desc_missing: ['ND-007'], desc_duplicate: ['ND-007'], h1_missing: ['ND-010'], h1_multiple: ['ND-010'],
+  canonical_missing: ['CI-012'], canonical_other_host: ['CI-012', 'CI-014'], img_alt: ['ND-020'], jsonld_missing: ['ND-033'],
+  robots_blocks: ['CI-001'], robots_error: ['CI-002'], robots_invalid: ['CI-002'], robots_no_sitemap: ['CI-004'],
+  bingbot_blocked: ['AI-001'], canonical_target_bad: ['CI-011'], ssl_invalid: ['HT-001'], ssl_expiring: ['HT-001'],
+  http_redirect: ['HT-002'], sitemap_redirect: ['CI-024', 'CI-017'], canonical_not_self: ['CI-012', 'CI-017'], canonical_not_https: ['CI-014'],
+  canonical_multiple: ['CI-013'], robots_meta_multiple: ['CI-010'], snippet_blocked: ['AI-002'], viewport_missing: ['HT-008'],
+  mixed_content: ['HT-003'], lang_missing: ['QT-013'], url_format: ['KT-007'], home_schema: ['KT-015'],
+  canonical_pagination: ['CI-039'], canonical_to_home: ['CI-015'], analytics_missing: ['DL-010'], soft_404: ['CI-046'], host_duplicate: ['CI-028'],
+}
+
+export const criteriaOf = (code: IssueCode): string[] => CRITERIA[code] ?? []
+const RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
+export const RULE_CATALOG: RuleInfo[] = BASE.map(r => ({ ...r, criteria: criteriaOf(r.code) }))
+  .sort((a, b) => RANK[a.severity] - RANK[b.severity])

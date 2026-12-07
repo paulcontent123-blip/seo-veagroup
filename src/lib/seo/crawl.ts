@@ -1,6 +1,7 @@
 import * as cheerio from 'cheerio'
 import { mapLimit } from '../jobs/pool'
 import { emptyPage, parsePage, type PageData } from './parse'
+import { bareAndWww, checkCert, checkHttpRedirect, checkOtherHost, type BadCanonical, type RobotsFact, type SiteChecks } from './site-checks'
 
 export const MAX_PAGES = 20
 export const PAGE_TIMEOUT_MS = 8_000
@@ -78,8 +79,13 @@ export async function safeGet(start: URL, target: Target, fetchImpl: FetchImpl =
 // ───────── robots.txt ─────────
 export interface Robots { rules: { allow: boolean; pattern: string }[]; sitemaps: string[] }
 
-export function parseRobots(text: string): Robots {
+/** Có `bot`: đọc đúng nhóm của bot đó, không có nhóm riêng thì đọc nhóm * (như Google). */
+export function parseRobots(text: string, bot?: string): Robots {
   const out: Robots = { rules: [], sitemaps: [] }
+  const named = bot && new RegExp(`^\\s*user-agent\\s*:\\s*${bot}\\s*(#.*)?$`, 'im').test(text)
+  const isMine = (v: string) => bot
+    ? (named ? v.toLowerCase() === bot.toLowerCase() : v === '*')
+    : v === '*' || v.toLowerCase().startsWith('vea-seo')
   let applies = false
   let inAgents = false
   for (const raw of text.split(/\r?\n/)) {
@@ -90,7 +96,7 @@ export function parseRobots(text: string): Robots {
     const value = m[2].trim()
     if (key === 'sitemap') { out.sitemaps.push(value); continue }
     if (key === 'user-agent') {
-      const mine = value === '*' || value.toLowerCase().startsWith('vea-seo')
+      const mine = isMine(value)
       applies = inAgents ? applies || mine : mine
       inAgents = true
       continue
@@ -150,11 +156,17 @@ function describe(e: unknown): string {
   return String(msg).slice(0, 200)
 }
 
-export interface CrawlResult { pages: PageData[]; usedSitemap: boolean; notes: string[] }
+export interface CrawlResult { pages: PageData[]; usedSitemap: boolean; notes: string[]; site: SiteChecks }
+
+const MAX_CANONICAL_CHECKS = 10
+export const MISSING_PROBE = '/vea-seo-kiem-tra-trang-khong-ton-tai'
 
 /** Quét tối đa `maxPages` trang của một site, trang chủ đứng đầu. Lỗi của từng trang được ghi lại, không ném. */
-export async function crawlSite(target: Target, opts: { maxPages?: number; fetchImpl?: FetchImpl; now?: () => number } = {}): Promise<CrawlResult> {
-  const { maxPages = MAX_PAGES, fetchImpl = fetch, now = Date.now } = opts
+export async function crawlSite(
+  target: Target,
+  opts: { maxPages?: number; fetchImpl?: FetchImpl; now?: () => number; certCheck?: typeof checkCert } = {},
+): Promise<CrawlResult> {
+  const { maxPages = MAX_PAGES, fetchImpl = fetch, now = Date.now, certCheck = checkCert } = opts
   const deadline = now() + TIME_BUDGET_MS
   const root = target.root ?? '/'
   const home = new URL(root, target.base)
@@ -166,11 +178,31 @@ export async function crawlSite(target: Target, opts: { maxPages?: number; fetch
 
   // 2. robots.txt
   let robots: Robots = { rules: [], sitemaps: [] }
+  let robotsText = ''
+  const fact: RobotsFact = { status: null, html: false, bytes: 0, sitemaps: [], blockedGoogle: [], blockedBing: [] }
   try {
     const r = await safeGet(new URL('/robots.txt', homeRes.finalUrl), target, fetchImpl)
-    if (r.status === 200 && !/html/i.test(r.contentType)) robots = parseRobots(r.body)
+    fact.status = r.status
+    fact.html = /html/i.test(r.contentType)
+    fact.bytes = Buffer.byteLength(r.body)
+    if (r.status === 200 && !fact.html) { robotsText = r.body; robots = parseRobots(r.body) }
     else notes.push('Không có robots.txt')
   } catch { notes.push('Không đọc được robots.txt') }
+
+  // Chứng chỉ và chuyển hướng http chạy song song với việc quét trang. Site mẫu (localhost) bỏ qua.
+  const hosts = target.trusted ? [] : bareAndWww(target.base.hostname)
+  const certs = Promise.all(hosts.map(h => certCheck(h)))
+  const http = Promise.all(hosts.map(h => checkHttpRedirect(h, homeRes.finalUrl.hostname, fetchImpl)))
+  const otherHost = target.trusted ? Promise.resolve(null) : checkOtherHost(homeRes.finalUrl.hostname, fetchImpl)
+  const missing = safeGet(new URL((target.root ?? '').replace(/\/$/, '') + MISSING_PROBE, homeRes.finalUrl), target, fetchImpl)
+    .then(r => r.status, () => null)
+  const sitemapLines = Promise.all(robots.sitemaps.slice(0, 3).map(async value => {
+    const absolute = /^https?:\/\//i.test(value)
+    const url = sameSite(value, homeRes.finalUrl, target)
+    let status: number | null = null   // null: sitemap ở host khác hoặc lỗi mạng, không kết luận
+    if (url) { try { status = (await safeGet(new URL(url), target, fetchImpl)).status } catch { /* bỏ qua */ } }
+    return { value: value.slice(0, 300), absolute, status }
+  }))
 
   // 3. sitemap
   const found = new Set<string>()
@@ -199,10 +231,12 @@ export async function crawlSite(target: Target, opts: { maxPages?: number; fetch
 
   const homeUrl = homeRes.finalUrl.href
   const rest = [...found].filter(u => u !== homeUrl && u !== home.href).slice(0, maxPages - 1)
-  const toPage = (r: Fetched, url: string): PageData =>
-    r.status < 400 && /html/i.test(r.contentType)
-      ? parsePage(r.body, url, r.status, r.xRobots)
-      : emptyPage(url, r.status, r.status < 400 ? 'không phải trang HTML' : null)
+  const toPage = (r: Fetched, url: string): PageData => {
+    if (!(r.status < 400 && /html/i.test(r.contentType))) return emptyPage(url, r.status, r.status < 400 ? 'không phải trang HTML' : null)
+    const page = parsePage(r.body, url, r.status, r.xRobots)
+    page.extra = { ...page.extra!, finalUrl: r.finalUrl.href, inSitemap: usedSitemap && found.has(url) }
+    return page
+  }
 
   const others = await mapLimit(rest, CONCURRENCY, async url => {
     if (!robotsAllows(robots, new URL(url).pathname)) { notes.push(`robots.txt chặn: ${new URL(url).pathname}`); return null }
@@ -211,5 +245,39 @@ export async function crawlSite(target: Target, opts: { maxPages?: number; fetch
   })
   if (now() >= deadline) notes.push('Hết thời gian quét, chỉ có một phần số trang')
 
-  return { pages: [toPage(homeRes, homeUrl), ...others.filter((p): p is PageData => !!p)], usedSitemap, notes: notes.slice(0, 10) }
+  const pages = [toPage(homeRes, homeUrl), ...others.filter((p): p is PageData => !!p)]
+
+  // robots.txt đối với Googlebot và Bingbot: trang chủ và các URL trong sitemap.
+  const paths = [...new Set([home.pathname, ...(usedSitemap ? [...found] : []).map(u => new URL(u).pathname)])]
+  const blocked = (bot: string) => {
+    const rules = parseRobots(robotsText, bot)
+    return paths.filter(p => !robotsAllows(rules, p)).slice(0, 5)
+  }
+  fact.blockedGoogle = blocked('Googlebot')
+  fact.blockedBing = blocked('Bingbot')
+  fact.sitemaps = await sitemapLines
+
+  // Canonical trỏ sang URL khác (cùng website): URL đó phải trả 200 trực tiếp và được lập chỉ mục.
+  const targets = [...new Set(pages.flatMap(p => {
+    const c = p.canonical && sameSite(p.canonical, homeRes.finalUrl, target)
+    return c && c !== (p.extra?.finalUrl ?? p.url) ? [c] : []
+  }))].slice(0, MAX_CANONICAL_CHECKS)
+  const checked = await mapLimit(targets, CONCURRENCY, async (url): Promise<BadCanonical | null> => {
+    if (now() >= deadline) return null
+    try {
+      const r = await safeGet(new URL(url), target, fetchImpl)
+      if (r.status >= 400) return { target: url, reason: `trả mã ${r.status}` }
+      if (r.finalUrl.href !== url) return { target: url, reason: 'bị chuyển hướng' }
+      const robotsTag = parsePage(r.body, url, r.status, r.xRobots).robots
+      return /\bnoindex\b|\bnone\b/i.test(robotsTag ?? '') ? { target: url, reason: 'đang noindex' } : null
+    } catch { return null }
+  })
+
+  const present = <T,>(list: (T | null)[]) => list.filter((x): x is T => x !== null)
+  const site: SiteChecks = {
+    origin: homeRes.finalUrl.origin, robots: fact,
+    certs: present(await certs), http: present(await http), badCanonicals: present(checked),
+    missingStatus: await missing, otherHost: await otherHost,
+  }
+  return { pages, usedSitemap, notes: notes.slice(0, 10), site }
 }

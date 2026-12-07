@@ -4,7 +4,9 @@ import { emptyPage, parsePage } from '../seo/parse'
 import { DESC_MAX, DESC_MIN, findIssues, TITLE_MAX, TITLE_MIN } from '../seo/rules'
 import { suggestDescription, suggestTitle } from '../seo/suggest'
 
-const good = `<!doctype html><html><head>
+const good = `<!doctype html><html lang="vi"><head>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-ABCDE12345"></script>
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Tra cứu mã số thuế nhanh và chính xác</title>
 <meta name="description" content="Hướng dẫn tra cứu mã số thuế cá nhân và doanh nghiệp nhanh, đúng quy định hiện hành.">
 <link rel="canonical" href="/tra-cuu">
@@ -20,7 +22,7 @@ describe('parsePage', () => {
     expect(p.canonical).toBe('https://a.com/tra-cuu')
     expect([...p.jsonld].sort()).toEqual(['Article', 'FAQPage', 'Organization'])
     expect([p.images, p.imagesNoAlt]).toEqual([2, 0])
-    expect(findIssues([p])).toEqual([])
+    expect(findIssues([p]).map(i => i.code)).toEqual(['canonical_not_https'])
   })
   it('<br> trong H1 được đổi thành khoảng trắng, không dính chữ', () => {
     const p = parsePage('<h1>Tìm việc <em>công nhân</em><br/>gần nhà</h1>', 'https://a.com/', 200)

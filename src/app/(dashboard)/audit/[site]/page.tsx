@@ -3,8 +3,9 @@ import { notFound } from 'next/navigation'
 import { Panel } from '@/components/ui'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
+import { criteriaOf } from '@/lib/seo/catalog'
 import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
-import { DEMO_SITE, loadLatestScans, loadPages } from '@/lib/seo/store'
+import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
 import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
@@ -32,14 +33,14 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const name = domain?.displayName ?? 'Site mẫu'
 
   const sb = await createClient()
-  const [me, scans, rows, overrides] = await Promise.all([
-    getSessionProfile(), loadLatestScans(sb), loadPages(sb, site),
+  const [me, scans, audit, overrides] = await Promise.all([
+    getSessionProfile(), loadLatestScans(sb), loadAudit(sb, site),
     isDemo ? sb.from('seo_overrides').select('id, path, field, value, original, applied_at').eq('status', 'applied').order('applied_at', { ascending: false }) : Promise.resolve({ data: [] }),
   ])
   const isAdmin = me?.role === 'admin'
-  const pages = rows.map(r => r.page)
+  const pages = audit.rows.map(r => r.page)
   const byUrl = new Map(pages.map(p => [p.url, p]))
-  const issues = findIssues(pages)
+  const issues = findIssues(pages, audit.siteChecks.get(site))
   const counts = countBySeverity(issues)
   const list = sev ? issues.filter(i => i.severity === sev) : issues
   const scan = scans.get(site)
@@ -100,7 +101,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
                   <div className="flex flex-wrap items-start gap-3">
                     <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SEV[i.severity].cls}`}>{SEV[i.severity].label}</span>
                     <div className="min-w-0 flex-1 basis-64">
-                      <div className="text-sm font-semibold">{ISSUE_LABEL[i.code]} <a href={i.url} target="_blank" rel="noopener noreferrer" className="ml-1 text-xs font-normal text-muted hover:text-accent">{i.path} ↗</a></div>
+                      <div className="text-sm font-semibold">{ISSUE_LABEL[i.code]} {criteriaOf(i.code).map(c => <span key={c} title="Liên quan tiêu chí trong checklist SEO" className="ml-0.5 rounded bg-line px-1.5 py-0.5 text-[10px] font-normal text-muted">{c}</span>)} <a href={i.url} target="_blank" rel="noopener noreferrer" className="ml-1 text-xs font-normal text-muted hover:text-accent">{i.path} ↗</a></div>
                       <p className="text-xs text-muted">{i.message}</p>
                       {i.current && <p className="mt-0.5 break-words text-xs">Hiện tại: <span className="text-muted">{i.current}</span></p>}
                       {!showForm && suggestion && <p className="mt-0.5 text-xs">Bản nháp đề xuất: <span className="text-ok">{suggestion}</span></p>}

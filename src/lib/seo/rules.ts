@@ -1,4 +1,5 @@
 import type { PageData } from './parse'
+import type { SiteChecks } from './site-checks'
 
 /** Ngưỡng theo quy ước phổ biến để tiêu đề/mô tả không bị cắt trên kết quả tìm kiếm; không phải quy định của Google. */
 export const TITLE_MIN = 15
@@ -11,6 +12,11 @@ export type IssueCode =
   | 'http_error' | 'noindex' | 'title_missing' | 'title_length' | 'title_duplicate' | 'desc_missing' | 'desc_length'
   | 'desc_duplicate' | 'h1_missing' | 'h1_multiple' | 'canonical_missing' | 'canonical_other_host'
   | 'og_missing' | 'jsonld_missing' | 'img_alt'
+  | 'sitemap_redirect' | 'canonical_not_self' | 'canonical_not_https' | 'canonical_multiple' | 'canonical_target_bad'
+  | 'robots_meta_multiple' | 'snippet_blocked' | 'viewport_missing' | 'mixed_content' | 'lang_missing' | 'url_format'
+  | 'home_schema' | 'robots_blocks' | 'robots_error' | 'robots_invalid' | 'robots_no_sitemap' | 'bingbot_blocked'
+  | 'ssl_invalid' | 'ssl_expiring' | 'http_redirect'
+  | 'canonical_pagination' | 'canonical_to_home' | 'analytics_missing' | 'soft_404' | 'host_duplicate'
 
 export interface Issue {
   code: IssueCode
@@ -29,7 +35,30 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   h1_missing: 'Thiếu H1', h1_multiple: 'Nhiều H1', canonical_missing: 'Thiếu canonical',
   canonical_other_host: 'Canonical sang domain khác', og_missing: 'Thiếu thẻ chia sẻ', jsonld_missing: 'Thiếu dữ liệu cấu trúc',
   img_alt: 'Ảnh thiếu alt',
+  sitemap_redirect: 'URL trong sitemap bị chuyển hướng', canonical_not_self: 'Canonical không tự trỏ về trang',
+  canonical_not_https: 'Canonical không phải https tuyệt đối', canonical_multiple: 'Nhiều thẻ canonical',
+  canonical_target_bad: 'Canonical trỏ vào trang hỏng', robots_meta_multiple: 'Nhiều thẻ meta robots',
+  snippet_blocked: 'Chặn đoạn trích', viewport_missing: 'Thiếu viewport', mixed_content: 'Tải nội dung qua http',
+  lang_missing: 'Thiếu thuộc tính lang', url_format: 'Đường dẫn có gạch dưới hoặc chữ hoa',
+  home_schema: 'Trang chủ thiếu schema tổ chức', robots_blocks: 'robots.txt chặn Googlebot',
+  robots_error: 'robots.txt lỗi máy chủ', robots_invalid: 'robots.txt không hợp lệ',
+  robots_no_sitemap: 'robots.txt khai báo sitemap chưa đúng', bingbot_blocked: 'robots.txt chặn Bingbot',
+  ssl_invalid: 'Chứng chỉ SSL có vấn đề', ssl_expiring: 'Chứng chỉ SSL sắp hết hạn',
+  http_redirect: 'http chưa chuyển đúng sang https',
+  canonical_pagination: 'Trang phân trang canonical về trang khác', canonical_to_home: 'Nhiều trang canonical về trang chủ',
+  analytics_missing: 'Không thấy mã đo GA4/GTM', soft_404: 'Trang không tồn tại vẫn trả 200', host_duplicate: 'www và không www cùng trả 200',
 }
+
+/** Lỗi của cả website (hiện một lần), không phải của từng trang. */
+export const SITE_CODES: ReadonlySet<IssueCode> = new Set<IssueCode>([
+  'robots_blocks', 'robots_error', 'robots_invalid', 'robots_no_sitemap', 'bingbot_blocked', 'ssl_invalid', 'ssl_expiring', 'http_redirect',
+  'soft_404', 'host_duplicate',
+])
+/** Từ bao nhiêu trang con cùng canonical về trang chủ thì coi là gộp hàng loạt. */
+export const HOME_CANONICAL_MIN = 3
+export const SSL_HIGH_DAYS = 7
+export const SSL_WARN_DAYS = 14
+export const ROBOTS_MAX_BYTES = 500 * 1024
 
 export const HOW_TO: Partial<Record<IssueCode, string>> = {
   http_error: 'Sửa trang hoặc bỏ URL khỏi sitemap; nếu trang đã chuyển, đặt chuyển hướng 301.',
@@ -41,21 +70,99 @@ export const HOW_TO: Partial<Record<IssueCode, string>> = {
   og_missing: 'Thêm og:title và og:image để chia sẻ trên mạng xã hội hiển thị đẹp.',
   jsonld_missing: 'Thêm dữ liệu cấu trúc phù hợp (Organization, Article, FAQPage…).',
   img_alt: 'Thêm thuộc tính alt mô tả ảnh (ảnh trang trí dùng alt="").',
+  sitemap_redirect: 'Ghi thẳng địa chỉ cuối vào sitemap.',
+  canonical_not_self: 'Đặt canonical trỏ về chính trang, trừ khi cố ý gộp trang trùng.',
+  canonical_not_https: 'Ghi canonical đầy đủ, bắt đầu bằng https://.',
+  canonical_multiple: 'Giữ đúng một thẻ canonical (kiểm tra plugin chèn đôi).',
+  canonical_target_bad: 'Đổi canonical sang trang trả 200 và được lập chỉ mục.',
+  robots_meta_multiple: 'Gộp còn một thẻ meta robots.',
+  snippet_blocked: 'Gỡ nosnippet hoặc max-snippet:0 nếu không cố ý.',
+  viewport_missing: 'Thêm <meta name="viewport" content="width=device-width, initial-scale=1">.',
+  mixed_content: 'Đổi địa chỉ ảnh, script, CSS sang https.',
+  lang_missing: 'Thêm lang cho thẻ <html>, ví dụ lang="vi".',
+  url_format: 'Trang mới dùng chữ thường và gạch ngang. Đổi URL cũ thì phải đặt 301.',
+  home_schema: 'Thêm JSON-LD Organization và WebSite cho trang chủ.',
+  robots_blocks: 'Gỡ dòng Disallow đang chặn trang cần lên Google.',
+  robots_error: 'Sửa máy chủ để /robots.txt trả 200.',
+  robots_invalid: 'Đặt file văn bản /robots.txt trả 200, dưới 500 KiB.',
+  robots_no_sitemap: 'Thêm dòng Sitemap: với URL đầy đủ, mở được.',
+  bingbot_blocked: 'Gỡ rule chặn Bingbot nếu muốn xuất hiện trên Bing và Copilot.',
+  ssl_invalid: 'Cấp lại hoặc gia hạn chứng chỉ cho cả bản www và không www; kiểm tra tự gia hạn.',
+  ssl_expiring: 'Kiểm tra cơ chế tự gia hạn trên máy chủ.',
+  http_redirect: 'Cấu hình 301 một bước từ http sang địa chỉ https chính.',
+  canonical_pagination: 'Mỗi trang trong chuỗi phân trang canonical về chính nó.',
+  canonical_to_home: 'Đặt canonical của từng trang về chính nó; chỉ gộp khi nội dung trùng thật.',
+  analytics_missing: 'Gắn tag GA4 (trực tiếp hoặc qua Tag Manager) cho mọi trang.',
+  soft_404: 'Trả mã 404 cho địa chỉ không tồn tại.',
+  host_duplicate: 'Chọn một bản làm chính và 301 bản còn lại về đó.',
 }
 
 const RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return null } }
 const key = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
-export function findIssues(pages: PageData[]): Issue[] {
+const ORG_TYPE = /Organization$|Business$|^Corporation$|Store$/
+/** So đường dẫn: bỏ dấu / cuối, không phân biệt cách mã hóa. */
+const pathOf = (u: URL) => { const p = u.pathname.replace(/\/+$/, ''); try { return decodeURIComponent(p) } catch { return p } }
+
+function siteIssues(site: SiteChecks): Issue[] {
+  const out: Issue[] = []
+  const add = (code: IssueCode, severity: IssueSeverity, path: string, message: string, current: string | null = null) =>
+    out.push({ code, severity, url: new URL(path, site.origin).href, path, message, current })
+  const r = site.robots
+  if (r.status === null || r.status >= 500) add('robots_error', 'high', '/robots.txt', r.status ? `/robots.txt trả mã ${r.status}` : 'Không tải được /robots.txt')
+  else if (r.status !== 200 || r.html || r.bytes > ROBOTS_MAX_BYTES) {
+    add('robots_invalid', 'medium', '/robots.txt', r.status !== 200 ? `/robots.txt trả mã ${r.status}` : r.html ? '/robots.txt trả về trang HTML' : '/robots.txt lớn hơn 500 KiB')
+  } else {
+    const bad = r.sitemaps.find(s => !s.absolute || (s.status !== null && s.status !== 200))
+    if (!r.sitemaps.length) add('robots_no_sitemap', 'low', '/robots.txt', 'Không có dòng Sitemap:')
+    else if (bad) add('robots_no_sitemap', 'low', '/robots.txt', bad.absolute ? `Sitemap khai báo trả mã ${bad.status}` : 'Dòng Sitemap: không phải URL đầy đủ', bad.value)
+  }
+  if (r.blockedGoogle.length) add('robots_blocks', 'high', '/robots.txt', 'Googlebot không được đọc một số trang trong sitemap', r.blockedGoogle.join(', '))
+  if (r.blockedBing.length) add('bingbot_blocked', 'high', '/robots.txt', 'Bingbot không được đọc một số trang trong sitemap', r.blockedBing.join(', '))
+
+  for (const c of site.certs) {
+    if (c.error || (c.daysLeft !== null && c.daysLeft <= SSL_HIGH_DAYS)) {
+      add('ssl_invalid', 'high', '/', c.error ? `${c.host}: chứng chỉ không hợp lệ` : `${c.host}: chứng chỉ còn ${c.daysLeft} ngày`, c.error)
+    } else if (c.daysLeft !== null && c.daysLeft <= SSL_WARN_DAYS) add('ssl_expiring', 'medium', '/', `${c.host}: chứng chỉ còn ${c.daysLeft} ngày`)
+  }
+  for (const h of site.http.filter(x => !x.ok)) {
+    const permanentHttps = (h.status === 301 || h.status === 308) && /^https:/i.test(h.location ?? '')
+    add('http_redirect', 'medium', '/', permanentHttps
+      ? `http://${h.host} chuyển sang một địa chỉ khác địa chỉ chính ${new URL(site.origin).hostname}`
+      : `http://${h.host} trả ${h.status}, chưa chuyển một bước 301/308 sang https`, h.location)
+  }
+  if (site.missingStatus === 200) add('soft_404', 'medium', '/', 'Mở một địa chỉ không tồn tại vẫn nhận mã 200')
+  if (site.otherHost?.status === 200) {
+    add('host_duplicate', 'medium', '/', `${site.otherHost.host} trả 200 thay vì chuyển về ${new URL(site.origin).hostname}`)
+  }
+  return out
+}
+
+const isHomePath = (u: URL) => /^(\/demo-site)?$/.test(pathOf(u))
+/** Số trang của chuỗi phân trang (?page=2 hoặc /page/2); 1 nếu không phải. */
+const pageNumber = (u: URL) => Number(u.searchParams.get('page') ?? /\/page\/(\d+)$/.exec(pathOf(u))?.[1] ?? 1)
+const urlOrNull = (s: string) => { try { return new URL(s) } catch { return null } }
+/** Trang con (không phải trang chủ) khai canonical về trang chủ cùng website. */
+const pointsHome = (p: PageData) => {
+  const c = p.canonical ? urlOrNull(p.canonical) : null
+  const u = urlOrNull(p.url)
+  return !!c && !!u && hostOf(c.href) === hostOf(u.href) && isHomePath(c) && !isHomePath(u)
+}
+
+export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[] {
   const out: Issue[] = []
   const count = (f: (p: PageData) => string | null) => {
     const m = new Map<string, number>()
     for (const p of pages) { const v = f(p); if (v) m.set(key(v), (m.get(key(v)) ?? 0) + 1) }
     return m
   }
+  const toHome = pages.filter(pointsHome).length
   const titles = count(p => p.title)
   const descs = count(p => p.description)
+
+  if (site) out.push(...siteIssues(site))
+  const badTarget = new Map((site?.badCanonicals ?? []).map(b => [b.target, b.reason]))
 
   for (const p of pages) {
     const add = (code: IssueCode, severity: IssueSeverity, message: string, current: string | null = null, field?: Issue['field']) =>
@@ -94,6 +201,38 @@ export function findIssues(pages: PageData[]): Issue[] {
     if (!p.ogTitle || !p.hasOgImage) add('og_missing', 'low', `Thiếu ${[!p.ogTitle && 'og:title', !p.hasOgImage && 'og:image'].filter(Boolean).join(' và ')}`)
     if (p.jsonld.length === 0) add('jsonld_missing', 'low', 'Không có dữ liệu cấu trúc JSON-LD')
     if (p.imagesNoAlt > 0) add('img_alt', 'low', `${p.imagesNoAlt}/${p.images} ảnh thiếu alt`)
+
+    if (p.robots && /\bnosnippet\b|max-snippet\s*:\s*0(?!\d)/i.test(p.robots)) add('snippet_blocked', 'medium', 'Trang không cho hiện đoạn trích', p.robots)
+    let url: URL | null = null
+    try { url = new URL(p.url) } catch { /* địa chỉ lạ: bỏ các luật theo URL */ }
+    if (url && /_|\p{Lu}/u.test(pathOf(url))) add('url_format', 'low', 'Đường dẫn có gạch dưới hoặc chữ hoa', p.path)
+    if (url && isHomePath(url) && !(p.jsonld.some(t => ORG_TYPE.test(t)) && p.jsonld.includes('WebSite'))) {
+      add('home_schema', 'low', 'Trang chủ thiếu schema Organization hoặc WebSite', p.jsonld.join(', ') || null)
+    }
+    if (p.canonical && badTarget.has(p.canonical)) add('canonical_target_bad', 'high', `Trang đích của canonical ${badTarget.get(p.canonical)}`, p.canonical)
+
+    const x = p.extra
+    if (!x || !url) continue
+    const final = new URL(x.finalUrl ?? p.url)
+    if (x.inSitemap && final.href !== url.href) add('sitemap_redirect', 'medium', 'URL trong sitemap chuyển sang địa chỉ khác', final.href)
+    if (p.canonical && hostOf(p.canonical) === hostOf(p.url)) {
+      const c = new URL(p.canonical)
+      const self = pathOf(c) === pathOf(final) && (c.search === final.search || c.search === '')
+      if (pageNumber(final) > 1 && pageNumber(c) !== pageNumber(final)) {
+        add('canonical_pagination', 'medium', `Trang phân trang số ${pageNumber(final)} canonical về trang khác`, p.canonical)
+      } else if (toHome >= HOME_CANONICAL_MIN && pointsHome(p)) {
+        add('canonical_to_home', 'high', `${toHome} trang đã quét cùng canonical về trang chủ`, p.canonical)
+      } else if (!self) add('canonical_not_self', 'medium', 'Canonical trỏ sang trang khác trong website', p.canonical)
+    }
+    if (x.analytics === false) add('analytics_missing', 'medium', 'HTML không có mã GA4 hoặc Google Tag Manager')
+    if (x.rawCanonical && url.protocol === 'https:' && !/^https:\/\//i.test(x.rawCanonical)) {
+      add('canonical_not_https', 'medium', 'Canonical viết tương đối hoặc dùng http', x.rawCanonical)
+    }
+    if (x.canonicalCount > 1) add('canonical_multiple', 'medium', `Trang có ${x.canonicalCount} thẻ canonical`)
+    if (x.robotsMetaCount > 1) add('robots_meta_multiple', 'medium', `Trang có ${x.robotsMetaCount} thẻ meta robots`, p.robots)
+    if (!x.viewport) add('viewport_missing', 'medium', 'Không có viewport width=device-width')
+    if (x.mixed > 0) add('mixed_content', 'medium', `${x.mixed} tài nguyên tải qua http`)
+    if (!x.lang) add('lang_missing', 'low', 'Thẻ <html> không có lang')
   }
   return out.sort((a, b) => RANK[a.severity] - RANK[b.severity] || a.path.localeCompare(b.path))
 }

@@ -14,7 +14,25 @@ describe('bảng quy tắc hiển thị khớp luật đang chạy', () => {
       parsePage('<p>x</p>', 'https://a.com/3', 200), emptyPage('https://a.com/4', 404, null),
     ]
     const level = new Map(RULE_CATALOG.map(r => [r.code, r.severity]))
-    const found = findIssues(pages)
+    // Ví dụ cho các luật của spec 007.
+    const extra = parsePage('<link rel="canonical" href="/khac"><link rel="canonical" href="/x"><meta name="robots" content="nosnippet"><meta name="robots" content="index"><img src="http://a.com/i.png">', 'https://a.com/A_b', 200)
+    extra.extra = { ...extra.extra!, finalUrl: 'https://a.com/moi', inSitemap: true }
+    pages.push(extra, parsePage('<link rel="canonical" href="https://a.com/hong">', 'https://a.com/', 200))
+    pages.push(parsePage('<link rel="canonical" href="https://a.com/ds">', 'https://a.com/ds?page=2', 200))
+    pages.at(-1)!.extra!.analytics = false
+    for (const n of [1, 2, 3]) pages.push(parsePage('<link rel="canonical" href="https://a.com/">', `https://a.com/con-${n}`, 200))
+    const robots = { status: 200, html: false, bytes: 10, sitemaps: [], blockedGoogle: ['/'], blockedBing: ['/'] }
+    const base = { origin: 'https://a.com', certs: [], http: [], badCanonicals: [] }
+    const found = [
+      ...findIssues(pages, {
+        ...base, robots, missingStatus: 200, otherHost: { host: 'www.a.com', status: 200 },
+        certs: [{ host: 'a.com', error: 'X', daysLeft: 90 }, { host: 'www.a.com', error: null, daysLeft: 10 }],
+        http: [{ host: 'a.com', status: 200, location: null, ok: false }],
+        badCanonicals: [{ target: 'https://a.com/hong', reason: 'trả mã 404' }],
+      }),
+      ...findIssues([], { ...base, robots: { ...robots, status: 503 } }),
+      ...findIssues([], { ...base, robots: { ...robots, status: 404 } }),
+    ]
     for (const i of found) expect(`${i.code}:${i.severity}`).toBe(`${i.code}:${level.get(i.code)}`)
     expect(new Set(found.map(i => i.code)).size).toBe(RULE_CATALOG.length)   // ví dụ phủ hết mọi luật
   })
