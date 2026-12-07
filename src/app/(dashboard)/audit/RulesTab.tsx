@@ -9,6 +9,8 @@ import { HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
 const SEV: Record<IssueSeverity, [string, string]> = {
   high: ['Cao', 'bg-bad/15 text-bad'], medium: ['Vừa', 'bg-warn/15 text-warn'], low: ['Thấp', 'bg-line text-muted'],
 }
+/** Nguồn của các mã ở cột "Tiêu chí" (có file Excel để tải). */
+const CHECKLIST_URL = 'https://wriai.com/vi/seo-checklist'
 const Tag = ({ text, cls }: { text: string; cls: string }) => <span className={`inline-block whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{text}</span>
 
 function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
@@ -46,7 +48,8 @@ export function RulesTab({ params, disabled, isAdmin }: { params: AlertParams; d
       </div>
 
       <div id="quet-trang" className="scroll-mt-16">
-        <Panel title="Lỗi khi quét trang" sub="Đọc HTML thật của tối đa 20 trang mỗi website. Mức độ ưu tiên do hệ thống đặt.">
+        <Panel title="Lỗi khi quét trang" sub="Đọc HTML thật của tối đa 20 trang mỗi website. Mức độ ưu tiên do hệ thống đặt."
+          action={<a href={CHECKLIST_URL} target="_blank" rel="noopener noreferrer" className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:text-accent">Tài liệu tham khảo: Wriai SEO Checklist ↗</a>}>
           <Table head={['Lỗi', 'Tiêu chí', 'Mức', 'Điều kiện', 'Cách sửa', 'Cơ sở']} rows={RULE_CATALOG.map(r => [
             ISSUE_LABEL[r.code],
             <span key="c" className="whitespace-nowrap text-xs text-muted">{r.criteria.join(', ') || '–'}</span>,
