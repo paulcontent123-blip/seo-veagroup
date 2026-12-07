@@ -1,0 +1,76 @@
+// Đọc/ghi kết quả quét. Dùng được với client phiên người dùng (RLS) lẫn service role (script audit-all).
+import type { SupabaseClient } from '@supabase/supabase-js'
+import { crawlSite, type Target } from './crawl'
+import type { PageData } from './parse'
+
+export const DEMO_SITE = 'demo'
+export const appBaseUrl = () => process.env.APP_BASE_URL || 'http://localhost:3000'
+
+/** Mục tiêu quét của một site: web thật đi qua lớp chặn; site mẫu dùng APP_BASE_URL. */
+export function targetFor(site: string): Target {
+  return site === DEMO_SITE
+    ? { base: new URL(appBaseUrl()), root: '/demo-site', trusted: true }
+    : { base: new URL(`https://${site}`) }
+}
+
+export interface ScanRow { site: string; startedAt: string; status: 'running' | 'success' | 'failed'; pages: number; notes: string[]; error: string | null }
+
+const toRow = (site: string, p: PageData, at: string) => ({
+  site, url: p.url, path: p.path, status: p.status, error: p.error, title: p.title, description: p.description, h1: p.h1,
+  canonical: p.canonical, robots: p.robots, og_title: p.ogTitle, has_og_image: p.hasOgImage, jsonld: p.jsonld,
+  images: p.images, images_no_alt: p.imagesNoAlt, text_sample: p.textSample, scanned_at: at,
+})
+
+/* eslint-disable @typescript-eslint/no-explicit-any */
+const fromRow = (r: any): PageData => ({
+  url: r.url, path: r.path, status: r.status, error: r.error, title: r.title, description: r.description, h1: r.h1 ?? [],
+  canonical: r.canonical, robots: r.robots, ogTitle: r.og_title, hasOgImage: r.has_og_image, jsonld: r.jsonld ?? [],
+  images: r.images, imagesNoAlt: r.images_no_alt, textSample: r.text_sample ?? '',
+})
+const scanRow = (r: any): ScanRow => ({
+  site: r.site, startedAt: r.started_at, status: r.status, pages: r.pages, notes: r.notes ?? [], error: r.error,
+})
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
+/** Quét một site rồi thay toàn bộ trang đã lưu của site đó. Quét hỏng thì giữ dữ liệu cũ. */
+export async function runScan(sb: SupabaseClient, site: string, userId: string | null): Promise<{ pages: number } | { error: string }> {
+  const { data: scan, error } = await sb.from('seo_scans').insert({ site, started_by: userId }).select('id').single()
+  if (error || !scan) return { error: error?.message ?? 'Không tạo được lượt quét' }
+  const finish = (patch: object) => sb.from('seo_scans').update({ finished_at: new Date().toISOString(), ...patch }).eq('id', scan.id)
+  try {
+    const result = await crawlSite(targetFor(site))
+    const at = new Date().toISOString()
+    const rows = [...new Map(result.pages.map(p => [p.url, toRow(site, p, at)])).values()]
+    const up = await sb.from('seo_pages').upsert(rows, { onConflict: 'site,url' })
+    if (up.error) throw new Error(up.error.message)
+    const del = await sb.from('seo_pages').delete().eq('site', site).lt('scanned_at', at)
+    if (del.error) throw new Error(del.error.message)
+    await finish({ status: 'success', pages: rows.length, notes: result.notes })
+    return { pages: rows.length }
+  } catch (e) {
+    const message = (e instanceof Error ? e.message : String(e)).slice(0, 500)
+    await finish({ status: 'failed', error: message })
+    return { error: message }
+  }
+}
+
+export async function loadPages(sb: SupabaseClient, site?: string): Promise<{ site: string; page: PageData }[]> {
+  const out: { site: string; page: PageData }[] = []
+  for (let from = 0; ; from += 1000) {
+    let q = sb.from('seo_pages').select('*').order('site').order('url').range(from, from + 999)
+    if (site) q = q.eq('site', site)
+    const { data, error } = await q
+    if (error) throw new Error(error.message)
+    for (const r of data ?? []) out.push({ site: r.site as string, page: fromRow(r) })
+    if (!data || data.length < 1000) return out
+  }
+}
+
+/** Lượt quét gần nhất của từng site. */
+export async function loadLatestScans(sb: SupabaseClient): Promise<Map<string, ScanRow>> {
+  const { data, error } = await sb.from('seo_scans').select('*').order('started_at', { ascending: false }).limit(300)
+  if (error) throw new Error(error.message)
+  const out = new Map<string, ScanRow>()
+  for (const r of data ?? []) if (!out.has(r.site as string)) out.set(r.site as string, scanRow(r))
+  return out
+}

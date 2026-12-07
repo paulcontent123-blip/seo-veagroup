@@ -3,6 +3,7 @@ import { Panel } from '@/components/ui'
 import { addDays } from '@/lib/dates'
 import { fmtNum } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
+import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { buildSeoActions } from '@/lib/rules/seo-actions'
 import { keywordDiff, type KeywordMove } from '@/lib/tasks/keyword-diff'
@@ -18,10 +19,10 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   const end = repo.dataEnd()
   const filter = one((await searchParams).domain)
   const me = repo.tasksSupported ? await getSessionProfile() : null
-  const canCreate = me?.role === 'admin' && me.status === 'active'
+  const canCreate = TASKS_ENABLED && me?.role === 'admin' && me.status === 'active'
 
   const period = parsePeriod({}, end)
-  const [rows, uptime] = await Promise.all([loadDomainRows(repo, period), repo.uptime()])
+  const [rows, uptime] = await Promise.all([loadDomainRows(repo, period), repo.uptime(undefined, 30)])
   const withData = rows.filter(r => r.hasData && (!filter || r.domain.hostname === filter))
 
   const actions = withData
@@ -53,7 +54,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
         </form>
       </div>
 
-      <Panel title="Gợi ý hành động SEO" sub="Tính từ số liệu 28 ngày gần nhất của từng domain. Bấm Tạo việc để giao cho một người.">
+      <Panel title="Gợi ý hành động SEO" sub={`Tính từ số liệu 28 ngày gần nhất của từng domain.${TASKS_ENABLED ? ' Bấm Tạo việc để giao cho một người.' : ''}`}>
         {actions.length === 0 ? <p className="p-6 text-center text-sm text-muted">Không có gợi ý nào cho các domain đang xem.</p> : (
           <ul>
             {actions.slice(0, 40).map((a, i) => (

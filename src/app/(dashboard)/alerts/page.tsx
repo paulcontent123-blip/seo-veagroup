@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Panel, SeverityBadge } from '@/components/ui'
+import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { getSessionProfile } from '@/lib/users/session'
 import type { AlertRow, AlertStatus, Severity } from '@/lib/types'
@@ -27,7 +28,8 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
   const me = repo.tasksSupported ? await getSessionProfile() : null
   const canAct = me?.role === 'admin' && me.status === 'active'
   const all = await repo.alerts(['open', 'acked', 'resolved'])
-  const inTab = all.filter(a => a.status === tab)
+  // Ẩn xử lý cảnh báo: như demo, chỉ một danh sách cảnh báo còn hiệu lực.
+  const inTab = all.filter(a => (TASKS_ENABLED ? a.status === tab : a.status !== 'resolved'))
   const list = sev ? inTab.filter(a => a.severity === (sev as Severity)) : inTab
   const href = (o: { status?: string; sev?: string }) => {
     const q = new URLSearchParams()
@@ -40,14 +42,14 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
   return (
     <>
       <h1 className="text-xl font-bold">Alerts</h1>
-      <div className="flex flex-wrap gap-2 border-b border-line text-sm">
+      {TASKS_ENABLED && <div className="flex flex-wrap gap-2 border-b border-line text-sm">
         {TABS.map(([v, l]) => (
           <Link key={v} href={href({ status: v })}
             className={`-mb-px border-b-2 px-3 py-2 ${tab === v ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted hover:text-fg'}`}>
             {l} ({all.filter(a => a.status === v).length})
           </Link>
         ))}
-      </div>
+      </div>}
       <div className="flex flex-wrap gap-2 text-xs">
         {SEV_FILTERS.map(([v, l]) => (
           <Link key={v} href={href({ sev: v })}
@@ -70,16 +72,18 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
                   <p className="text-xs text-muted">{a.message}</p>
                   <p className="mt-0.5 text-[11px] text-muted"><Meta a={a} /></p>
                 </div>
-                {canAct && <AlertActions id={a.id} status={a.status as 'open' | 'acked' | 'resolved'} hostname={a.hostname} />}
+                {TASKS_ENABLED
+                  ? canAct && <AlertActions id={a.id} status={a.status as 'open' | 'acked' | 'resolved'} hostname={a.hostname} />
+                  : repo.tasksSupported && <Link href={`/audit/${a.hostname}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Quét SEO</Link>}
               </li>
             ))}
           </ul>
         )}
       </Panel>
-      <p className="text-xs text-muted">
+      {TASKS_ENABLED && <p className="text-xs text-muted">
         Cảnh báo tự đóng khi số liệu hồi phục. &ldquo;Việc cần làm&rdquo; dùng để theo dõi và đo xem việc sửa có tác dụng không. Hai thứ này độc lập: cảnh báo tự đóng không có nghĩa việc đã có hiệu quả.
         {!canAct && ' Chỉ Admin được xác nhận, đánh dấu đã xử lý và tạo việc.'}
-      </p>
+      </p>}
     </>
   )
 }

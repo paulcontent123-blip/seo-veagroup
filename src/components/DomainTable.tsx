@@ -25,7 +25,7 @@ export function DomainTable({ rows, showGroup = true }: { rows: DomainRow[]; sho
             <tr key={r.domain.hostname} className="border-b border-line/60 last:border-0 hover:bg-line/30">
               <td className="px-4 py-2">
                 <Link href={`/domains/${r.domain.hostname}`} className="font-semibold hover:text-accent">{r.domain.displayName}</Link>
-                <div className="text-xs text-muted">{r.domain.hostname}</div>
+                <div className="text-xs text-muted">{r.domain.hostname}{r.unreachable && <span className="ml-2 text-bad">không truy cập được</span>}</div>
               </td>
               {showGroup && <td className="px-3 py-2 text-muted">{r.domain.groupName}</td>}
               <td className="px-3 py-2 text-right">{r.hasData ? fmtNum(r.cur.clicks) : '–'}</td>

@@ -18,6 +18,7 @@ export function AlertActions({ id, status, hostname }: { id: string; status: 'op
           if (confirm(`Đánh dấu "${hostname}" là đã xử lý?\n\nNếu điều kiện cảnh báo vẫn còn ở lần đồng bộ sau, hệ thống sẽ mở một cảnh báo mới.`)) run(() => resolveAlert(id))
         }}>Đã xử lý</button>
       )}
+      <Link href={`/audit/${encodeURIComponent(hostname)}`} className={btn}>Quét SEO</Link>
       <Link href={`/tasks?new=1&alert=${id}&host=${encodeURIComponent(hostname)}`} className={btn}>Tạo việc</Link>
       {err && <span role="alert" className="basis-full text-right text-[11px] text-bad">{err}</span>}
     </div>

@@ -4,12 +4,13 @@ import { iso, lastDataDate } from '../dates'
 import type {
   AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, Severity, TaskFilter, TaskRow, UptimeCheck,
 } from '../types'
+import { hideMockForUnreachable, unreachableIds, type Check } from '../visibility'
 import type { Repo } from './types'
 
 interface DomainDb { id: string; hostname: string; display_name: string; deployed_override: boolean | null; domain_groups: { slug: string; name: string } | null }
-interface GscDb { domain_id: string; date: string; clicks: number; impressions: number; ctr: string | number; position: string | number }
-interface QueryDb { date: string; query: string; clicks: number; impressions: number; ctr: string | number; position: string | number }
-interface Ga4Db { domain_id: string; date: string; sessions: number; total_users: number; new_users: number; engaged_sessions: number; engagement_rate: string | number; avg_session_duration: string | number }
+interface GscDb { source: string; domain_id: string; date: string; clicks: number; impressions: number; ctr: string | number; position: string | number }
+interface QueryDb { source: string; date: string; query: string; clicks: number; impressions: number; ctr: string | number; position: string | number }
+interface Ga4Db { source: string; domain_id: string; date: string; sessions: number; total_users: number; new_users: number; engaged_sessions: number; engagement_rate: string | number; avg_session_duration: string | number }
 interface UptimeDb { domain_id: string; checked_at: string; status_code: number | null; ok: boolean; response_ms: number | null }
 interface AlertDb { id: string; domain_id: string; type: string; severity: Severity; message: string; status: AlertRow['status']; created_at: string; period_start: string | null; period_end: string | null; acked_at: string | null; resolved_at: string | null; resolved_by: string | null }
 interface TaskDb { id: string; domain_id: string; source: TaskRow['source']; alert_id: string | null; action_key: string | null; title: string; description: string; assignee_id: string | null; due_date: string | null; status: TaskRow['status']; result_note: string | null; done_on: string | null; created_at: string }
@@ -69,6 +70,15 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       resolvedByPerson: r.status === 'resolved' ? r.resolved_by !== null : undefined,
     }
   }
+  // Web không truy cập được ở lần kiểm tra thật gần nhất (trong 30 ngày): không hiện số mô phỏng của nó.
+  let unreachableCache: Promise<Set<string>> | null = null
+  const unreachable = () => (unreachableCache ??= (async () => {
+    const since = new Date(now.getTime() - 30 * 86400000).toISOString()
+    const { data, error } = await sb.from('uptime_checks').select('domain_id, ok, checked_at')
+      .gte('checked_at', since).order('checked_at', { ascending: false }).limit(1000)
+    if (error) throw new Error(error.message)
+    return unreachableIds((data ?? []) as Check[])
+  })())
   const idToHost = async () => new Map((await domainRows()).map(r => [r.id, r.domain.hostname]))
   const hostToId = async (h: string) => (await domainRows()).find(r => r.domain.hostname === h)?.id
 
@@ -87,12 +97,12 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       const id = hostname ? await hostToId(hostname) : undefined
       if (hostname && !id) return []
       const rows = await fetchAll<GscDb>((a, b) => {
-        let q = sb.from('gsc_daily').select('domain_id, date, clicks, impressions, ctr, position')
+        let q = sb.from('gsc_daily').select('domain_id, date, clicks, impressions, ctr, position, source')
           .gte('date', from).lte('date', to).order('date').order('domain_id').range(a, b)
         if (id) q = q.eq('domain_id', id)
         return q
       })
-      return rows.map<GscDay>(r => ({
+      return hideMockForUnreachable(rows, await unreachable()).map<GscDay>(r => ({
         hostname: map.get(r.domain_id)!, date: r.date, clicks: r.clicks, impressions: r.impressions,
         ctr: Number(r.ctr), position: Number(r.position),
       }))
@@ -102,9 +112,9 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       const id = await hostToId(hostname)
       if (!id) return []
       const rows = await fetchAll<QueryDb>((a, b) =>
-        sb.from('gsc_queries').select('date, query, clicks, impressions, ctr, position')
+        sb.from('gsc_queries').select('date, query, clicks, impressions, ctr, position, source')
           .eq('domain_id', id).gte('date', from).lte('date', to).order('date').order('query').range(a, b))
-      return rows.map<GscQueryRow>(r => ({
+      return hideMockForUnreachable(rows.map(r => ({ ...r, domain_id: id })), await unreachable()).map<GscQueryRow>(r => ({
         hostname, date: r.date, query: r.query, clicks: r.clicks, impressions: r.impressions,
         ctr: Number(r.ctr), position: Number(r.position),
       }))
@@ -116,12 +126,12 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       if (hostname && !id) return []
       const rows = await fetchAll<Ga4Db>((a, b) => {
         let q = sb.from('ga4_daily')
-          .select('domain_id, date, sessions, total_users, new_users, engaged_sessions, engagement_rate, avg_session_duration')
+          .select('domain_id, date, sessions, total_users, new_users, engaged_sessions, engagement_rate, avg_session_duration, source')
           .gte('date', from).lte('date', to).order('date').order('domain_id').range(a, b)
         if (id) q = q.eq('domain_id', id)
         return q
       })
-      return rows.map<Ga4Day>(r => ({
+      return hideMockForUnreachable(rows, await unreachable()).map<Ga4Day>(r => ({
         hostname: map.get(r.domain_id)!, date: r.date, sessions: r.sessions, totalUsers: r.total_users,
         newUsers: r.new_users, engagedSessions: r.engaged_sessions,
         engagementRate: Number(r.engagement_rate), avgSessionDuration: Number(r.avg_session_duration),

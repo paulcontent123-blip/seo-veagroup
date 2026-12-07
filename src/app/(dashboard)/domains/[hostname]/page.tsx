@@ -11,6 +11,7 @@ import { getSessionProfile } from '@/lib/users/session'
 import { aggregateQueries, inRange, pctChange, previousPeriod, sumByDate, sumByMonth, summarize } from '@/lib/aggregate'
 import { fmtDate, fmtDuration, fmtNum, fmtPct, fmtPos } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
+import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { buildInsight } from '@/lib/rules/insight'
 import { buildSeoActions } from '@/lib/rules/seo-actions'
@@ -44,10 +45,10 @@ export default async function DomainDetailPage({ params, searchParams }: { param
     repo.gscDaily(prevP.from < chartFrom ? prevP.from : chartFrom, end, hostname),
     repo.gscQueries(hostname, period.from, period.to),
     repo.ga4Daily(prevP.from, period.to, hostname),
-    repo.uptime(hostname, 14),
+    repo.uptime(hostname, 30),
     repo.alerts().then(a => a.filter(x => x.hostname === hostname)),
     repo.gscQueries(hostname, addDays(kwEnd, -13), kwEnd),
-    repo.tasks({ hostname }),
+    TASKS_ENABLED ? repo.tasks({ hostname }) : Promise.resolve([]),
   ])
   const measurements = await loadMeasurements(repo, tasks)
   const kwMoves = keywordDiff(kwRows, kwEnd)
@@ -84,8 +85,16 @@ export default async function DomainDetailPage({ params, searchParams }: { param
             <span>·</span><span>{domain.groupName}</span><DeployBadge on={deployed} />
           </div>
         </div>
+        {repo.tasksSupported && <Link href={`/audit/${hostname}`} className="rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-line/50">Quét SEO domain này</Link>}
         <PeriodPicker base={`/domains/${hostname}`} range={period.range} from={period.from} to={period.to} />
       </div>
+
+      {lastCheck && !lastCheck.ok && (
+        <p className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3 text-sm text-bad">
+          Website không truy cập được ở lần kiểm tra gần nhất ({new Date(lastCheck.checkedAt).toLocaleString('vi-VN')}{lastCheck.statusCode ? `, mã ${lastCheck.statusCode}` : ''}).
+          Số liệu mô phỏng của web này được ẩn để không gây hiểu nhầm.
+        </p>
+      )}
 
       {ctx && (
         <div className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3">
@@ -185,7 +194,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
         </Panel>
       )}
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className={`grid gap-4 ${TASKS_ENABLED ? 'lg:grid-cols-2' : ''}`}>
         <Panel title="Lịch sử uptime" sub="Các lần kiểm tra gần nhất">
           {uptime.length === 0 ? <p className="p-4 text-sm text-muted">Chưa có lần kiểm tra nào.</p> : (
             <table className="tabular w-full text-[13px]">
@@ -202,7 +211,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
           )}
         </Panel>
 
-        <Panel title="Việc của domain này" action={isAdmin ? <Link href={`/tasks?new=1&host=${encodeURIComponent(hostname)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">+ Tạo việc</Link> : undefined}>
+        {TASKS_ENABLED && <Panel title="Việc của domain này" action={isAdmin ? <Link href={`/tasks?new=1&host=${encodeURIComponent(hostname)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">+ Tạo việc</Link> : undefined}>
           {!repo.tasksSupported ? <p className="p-4 text-sm text-muted">Việc cần làm cần kết nối Supabase.</p>
             : tasks.length === 0 ? <p className="p-4 text-sm text-muted">Chưa có việc nào.</p> : (
               <ul>
@@ -223,7 +232,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
                 })}
               </ul>
             )}
-        </Panel>
+        </Panel>}
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

@@ -1,6 +1,7 @@
 import { Sidebar } from '@/components/Sidebar'
 import { SourceBanner } from '@/components/ui'
 import { fmtDate } from '@/lib/format'
+import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { redirect } from 'next/navigation'
 import { supabaseConfigured } from '@/lib/supabase/server'
@@ -27,7 +28,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const repo = await getRepo()
   const [kind, alerts, last] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync()])
   const critical = alerts.filter(a => a.severity === 'critical' && a.status === 'open').length
-  const taskCount = userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
+  const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
   return (
     <div className="flex min-h-screen">

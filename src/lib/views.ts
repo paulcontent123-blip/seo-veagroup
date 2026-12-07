@@ -12,6 +12,8 @@ export interface DomainRow {
   clicksDelta: number | null
   hasData: boolean
   deployed: boolean
+  /** Lần kiểm tra uptime gần nhất thất bại. */
+  unreachable: boolean
 }
 
 export async function loadDomainRows(repo: Repo, period: Period): Promise<DomainRow[]> {
@@ -19,7 +21,7 @@ export async function loadDomainRows(repo: Repo, period: Period): Promise<Domain
   const [domains, gsc, uptime] = await Promise.all([
     repo.listDomains(),
     repo.gscDaily(prev.from, period.to),
-    repo.uptime(),
+    repo.uptime(undefined, 30),   // 30 ngày để trạng thái không mất khi lâu chưa kiểm tra
   ])
   return domains.map(domain => {
     const mine = gsc.filter(r => r.hostname === domain.hostname)
@@ -30,6 +32,7 @@ export async function loadDomainRows(repo: Repo, period: Period): Promise<Domain
     const hasData = cur.days > 0
     return {
       domain, cur, prev: pv, hasData,
+      unreachable: last ? !last.ok : false,
       clicksDelta: pctChange(cur.clicks, pv.clicks),
       deployed: isDeployed({ override: domain.deployedOverride, hasGscData: hasData, lastUptimeOk: last ? last.ok : null }),
     }

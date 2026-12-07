@@ -2,17 +2,18 @@
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { GROUPS } from '@/lib/catalog'
+import { TASKS_ENABLED } from '@/lib/features'
 
 const item = (href: string, label: string, ico: string) => ({ href, label, ico })
 
 const SECTIONS = [
-  { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), item('/alerts', 'Alerts', '⚡'), item('/tasks', 'Việc cần làm', '☑')] },
+  { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), item('/alerts', 'Alerts', '⚡'), ...(TASKS_ENABLED ? [item('/tasks', 'Việc cần làm', '☑')] : [])] },
   {
     title: 'Domains',
     items: [item('/domains', `Tất cả (${GROUPS.reduce((n, g) => n + g.domains.length, 0)})`, '⊞'),
       ...GROUPS.map(g => item(`/groups/${g.slug}`, g.name, '◉'))],
   },
-  { title: 'Phân tích', items: [item('/ga4', 'GA4 Analytics', '◎'), item('/keywords', 'Keywords & Uptime', '⌕'), item('/competitors', 'Competitor', '⚔')] },
+  { title: 'Phân tích', items: [item('/audit', 'SEO Audit', '✓'), item('/ga4', 'GA4 Analytics', '◎'), item('/keywords', 'Keywords & Uptime', '⌕'), item('/competitors', 'Competitor', '⚔')] },
   { title: 'Hệ thống', items: [item('/settings', 'Settings', '⚙')] },
 ]
 

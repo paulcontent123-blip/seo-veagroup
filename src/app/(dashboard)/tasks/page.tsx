@@ -1,4 +1,6 @@
 import Link from 'next/link'
+import { notFound } from 'next/navigation'
+import { TASKS_ENABLED } from '@/lib/features'
 import { DueLabel, MeasurementView, TaskStatusBadge } from '@/components/tasks'
 import { Panel } from '@/components/ui'
 import { addDays } from '@/lib/dates'
@@ -6,6 +8,7 @@ import { fmtDate } from '@/lib/format'
 import { summarize, inRange } from '@/lib/aggregate'
 import { getRepo } from '@/lib/repo'
 import { buildSeoActions } from '@/lib/rules/seo-actions'
+import { HOW_TO, ISSUE_LABEL, type IssueCode } from '@/lib/seo/rules'
 import { loadMeasurements } from '@/lib/tasks/load'
 import { VERDICT_LABEL, type Measurement } from '@/lib/tasks/measure'
 import { canTransition, isActive, TASK_STATUSES } from '@/lib/tasks/status'
@@ -25,6 +28,7 @@ function chip(m: Measurement | undefined) {
 }
 
 export default async function TasksPage({ searchParams }: { searchParams: SP }) {
+  if (!TASKS_ENABLED) notFound()
   const sp = await searchParams
   const repo = await getRepo()
   if (!repo.tasksSupported) {
@@ -99,6 +103,15 @@ export default async function TasksPage({ searchParams }: { searchParams: SP }) 
         hostname: alert.hostname, source: 'alert', alertId: alert.id, actionKey: '',
         title: `Xử lý cảnh báo ${alert.type}: ${alert.hostname}`.slice(0, 200),
         description: `${alert.message}${alert.periodStart && alert.periodEnd ? `\nKỳ: ${fmtDate(alert.periodStart)} đến ${fmtDate(alert.periodEnd)}` : ''}`,
+      }
+    } else if (one(sp.issue) in ISSUE_LABEL && defHost) {
+      const code = one(sp.issue) as IssueCode
+      const path = one(sp.path).slice(0, 300)
+      defaults = {
+        ...defaults, source: 'seo_action', actionKey: code,
+        title: `${ISSUE_LABEL[code]}: ${defHost}${path}`.slice(0, 200),
+        description: `Phát hiện bởi SEO Audit tại https://${defHost}${path}${HOW_TO[code] ? `
+Cách sửa: ${HOW_TO[code]}` : ''}`,
       }
     } else if (one(sp.action) && defHost) {
       const cur = summarize(inRange(await repo.gscDaily(addDays(end, -27), end, defHost), addDays(end, -27), end))

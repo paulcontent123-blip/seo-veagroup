@@ -5,9 +5,12 @@ const PUBLIC = ['/login']
 
 /** Route cron tự xác thực bằng CRON_SECRET (jobs/guard.ts), không đi qua đăng nhập. Chỉ đúng prefix này. */
 const CRON_PREFIX = '/api/cron/'
+/** Site mẫu là trang công khai; API cho website tự xác thực bằng khóa. */
+const isOpen = (path: string) =>
+  path.startsWith(CRON_PREFIX) || path === '/api/public/seo' || path === '/demo-site' || path.startsWith('/demo-site/')
 
 export async function middleware(request: NextRequest) {
-  if (request.nextUrl.pathname.startsWith(CRON_PREFIX)) return NextResponse.next()
+  if (isOpen(request.nextUrl.pathname)) return NextResponse.next()
 
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL
   const anon = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
