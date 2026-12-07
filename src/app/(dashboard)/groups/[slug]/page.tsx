@@ -24,7 +24,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
         <h1 className="text-xl font-bold">{group.name} <span className="text-sm font-normal text-muted">({rows.length} domain)</span></h1>
         <PeriodPicker base={`/groups/${slug}`} range={period.range} from={period.from} to={period.to} />
       </div>
-      <Panel><DomainTable rows={rows} showGroup={false} /></Panel>
+      <Panel><DomainTable rows={rows} /></Panel>
     </>
   )
 }

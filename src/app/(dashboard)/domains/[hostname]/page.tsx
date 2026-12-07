@@ -118,14 +118,6 @@ export default async function DomainDetailPage({ params, searchParams }: { param
             <Kpi label="Vị trí TB" value={fmtPos(cur.position)} delta={pctChange(cur.position, prev.position)} invert />
           </div>
 
-          {ga.sessions > 0 && (
-            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-              <Kpi label="Sessions (GA4)" value={fmtNum(ga.sessions)} delta={pctChange(ga.sessions, gaPrev.sessions)} />
-              <Kpi label="Người dùng (GA4)" value={fmtNum(ga.users)} delta={pctChange(ga.users, gaPrev.users)} />
-              <Kpi label="Engagement rate" value={fmtPct(ga.engaged / ga.sessions)} />
-              <Kpi label="Thời gian TB / session" value={fmtDuration(ga.dur / ga.sessions)} />
-            </div>
-          )}
 
           <Panel title="Clicks theo ngày" sub={band ? 'Vùng đỏ là kỳ cảnh báo, vùng xanh nhạt là kỳ liền trước' : '90 ngày gần nhất'}>
             <div className="p-4"><DailyChart data={daily} alert={band} prev={prevBand} /></div>
@@ -136,6 +128,15 @@ export default async function DomainDetailPage({ params, searchParams }: { param
             <Panel title="Impressions theo tháng" sub="6 tháng gần nhất"><div className="p-4"><BarChart data={monthly} xKey="label" yKey="impressions" color="var(--ok)" /></div></Panel>
           </div>
         </>
+      )}
+
+      {ga.sessions > 0 && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <Kpi label="Sessions (GA4)" value={fmtNum(ga.sessions)} delta={pctChange(ga.sessions, gaPrev.sessions)} />
+          <Kpi label="Người dùng (GA4)" value={fmtNum(ga.users)} delta={pctChange(ga.users, gaPrev.users)} />
+          <Kpi label="Engagement rate" value={fmtPct(ga.engaged / ga.sessions)} />
+          <Kpi label="Thời gian TB / session" value={fmtDuration(ga.dur / ga.sessions)} />
+        </div>
       )}
 
       <InsightPanel title={domain.displayName} insight={insight} />

@@ -11,6 +11,8 @@ export interface DomainRow {
   prev: PeriodSummary
   clicksDelta: number | null
   hasData: boolean
+  /** Tổng sessions GA4 trong kỳ; null nếu không có dữ liệu GA4. */
+  sessions: number | null
   deployed: boolean
   /** Lần kiểm tra uptime gần nhất thất bại. */
   unreachable: boolean
@@ -18,11 +20,14 @@ export interface DomainRow {
 
 export async function loadDomainRows(repo: Repo, period: Period): Promise<DomainRow[]> {
   const prev = previousPeriod(period.from, period.to)
-  const [domains, gsc, uptime] = await Promise.all([
+  const [domains, gsc, uptime, ga4] = await Promise.all([
     repo.listDomains(),
     repo.gscDaily(prev.from, period.to),
     repo.uptime(undefined, 30),   // 30 ngày để trạng thái không mất khi lâu chưa kiểm tra
+    repo.ga4Daily(period.from, period.to),
   ])
+  const sessionsOf = new Map<string, number>()
+  for (const r of ga4) sessionsOf.set(r.hostname, (sessionsOf.get(r.hostname) ?? 0) + r.sessions)
   return domains.map(domain => {
     const mine = gsc.filter(r => r.hostname === domain.hostname)
     const cur = summarize(inRange(mine, period.from, period.to))
@@ -32,6 +37,7 @@ export async function loadDomainRows(repo: Repo, period: Period): Promise<Domain
     const hasData = cur.days > 0
     return {
       domain, cur, prev: pv, hasData,
+      sessions: sessionsOf.get(domain.hostname) ?? null,
       unreachable: last ? !last.ok : false,
       clicksDelta: pctChange(cur.clicks, pv.clicks),
       deployed: isDeployed({ override: domain.deployedOverride, hasGscData: hasData, lastUptimeOk: last ? last.ok : null }),
