@@ -30,12 +30,13 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const repo = await getRepo()
   const [kind, alerts, last, domains] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync(), repo.listDomains()])
-  const critical = alerts.filter(a => a.severity === 'critical' && a.status === 'open').length
+  // Số trên menu Alerts: cảnh báo Critical và High đang mở; màu đỏ nếu có Critical.
+  const urgent = alerts.filter(a => a.status === 'open' && a.severity !== 'medium')
   const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar domainCount={domains.length} criticalCount={critical} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
+      <Sidebar domainCount={domains.length} alertCount={urgent.length} hasCritical={urgent.some(a => a.severity === 'critical')} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
       <div className="min-w-0 flex-1">
         <Toaster />
         <Topbar canSync={authed && isAdmin} />

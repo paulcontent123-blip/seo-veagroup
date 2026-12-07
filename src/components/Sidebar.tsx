@@ -17,7 +17,7 @@ const SECTIONS = [
   { title: 'Hệ thống', items: [item('/settings', 'Settings', '⚙')] },
 ]
 
-export function Sidebar({ domainCount, criticalCount, taskCount, userLabel, isAdmin, canSignOut }: { domainCount: number; criticalCount: number; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
+export function Sidebar({ domainCount, alertCount, hasCritical, taskCount, userLabel, isAdmin, canSignOut }: { domainCount: number; alertCount: number; hasCritical: boolean; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
   const path = usePathname()
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
 
@@ -44,8 +44,9 @@ export function Sidebar({ domainCount, criticalCount, taskCount, userLabel, isAd
               >
                 <span className="w-4 text-center text-sm">{i.ico}</span>
                 <span className="flex-1 truncate">{i.href === '/domains' ? `${i.label} (${domainCount})` : i.label}</span>
-                {i.href === '/alerts' && criticalCount > 0 && (
-                  <span className="rounded-full bg-bad px-1.5 text-[10px] font-bold text-white">{criticalCount}</span>
+                {i.href === '/alerts' && alertCount > 0 && (
+                  <span className={`rounded-full px-1.5 text-[10px] font-bold text-white ${hasCritical ? 'bg-bad' : 'bg-warn'}`}
+                    title={`${alertCount} cảnh báo Critical/High đang mở`}>{alertCount}</span>
                 )}
                 {i.href === '/tasks' && taskCount > 0 && (
                   <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold text-white" title="Việc đang mở của bạn">{taskCount}</span>
