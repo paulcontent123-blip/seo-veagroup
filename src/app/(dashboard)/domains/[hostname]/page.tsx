@@ -14,6 +14,11 @@ import { parsePeriod } from '@/lib/period'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { buildInsight } from '@/lib/rules/insight'
+import { loadServiceAccount } from '@/lib/google/store'
+import { enrichInsight } from '@/lib/seo/insight'
+import { loadPages } from '@/lib/seo/store'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { buildSeoActions } from '@/lib/rules/seo-actions'
 import { isDeployed } from '@/lib/rules/deployed'
 
@@ -64,7 +69,15 @@ export default async function DomainDetailPage({ params, searchParams }: { param
   const topQueries = aggregateQueries(queries, 20)
   const monthly = sumByMonth(sumByDate(inRange(gsc, chartFrom, end)))
   const actions = buildSeoActions(hostname, cur)
-  const insight = buildInsight({ hostname, name: domain.displayName, groupSlug: domain.groupSlug, cur, prev, queries: aggregateQueries(queries, 200), alerts })
+  const baseInsight = buildInsight({ hostname, name: domain.displayName, groupSlug: domain.groupSlug, cur, prev, queries: aggregateQueries(queries, 200), alerts })
+  // Nhận xét kèm kết quả quét trang thật. Email service account chỉ đọc cho Admin khi domain chưa có số.
+  const insight = supabaseConfigured()
+    ? enrichInsight(baseInsight, {
+        hasData,
+        pages: (await loadPages(await createClient(), hostname)).map(r => r.page),
+        serviceEmail: isAdmin && !hasData ? await loadServiceAccount(createAdminClient()).then(a => a?.client_email ?? null).catch(() => null) : null,
+      })
+    : baseInsight
   const lastCheck = uptime.length ? uptime[uptime.length - 1] : null
   const deployed = isDeployed({ override: domain.deployedOverride, hasGscData: hasData, lastUptimeOk: lastCheck ? lastCheck.ok : null })
 
