@@ -1,25 +1,58 @@
 import Link from 'next/link'
 import { Panel, SeverityBadge } from '@/components/ui'
 import { getRepo } from '@/lib/repo'
-import type { Severity } from '@/lib/types'
+import { getSessionProfile } from '@/lib/users/session'
+import type { AlertRow, AlertStatus, Severity } from '@/lib/types'
+import { AlertActions } from './AlertActions'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
-const FILTERS: [string, string][] = [['', 'Tất cả'], ['critical', '🔴 Critical'], ['high', '🟠 High'], ['medium', '🟡 Medium']]
+const SEV_FILTERS: [string, string][] = [['', 'Tất cả'], ['critical', '🔴 Critical'], ['high', '🟠 High'], ['medium', '🟡 Medium']]
+const TABS: [AlertStatus, string][] = [['open', 'Đang mở'], ['acked', 'Đã xác nhận'], ['resolved', 'Đã xử lý']]
+const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
+const when = (iso: string) => new Date(iso).toLocaleString('vi-VN')
+
+function Meta({ a }: { a: AlertRow }) {
+  if (a.status === 'resolved') {
+    return <span>{a.resolvedAt ? `${a.resolvedByPerson ? 'Admin đánh dấu đã xử lý' : 'Hệ thống tự đóng (số liệu đã hồi phục)'} lúc ${when(a.resolvedAt)}` : 'Đã đóng'}</span>
+  }
+  return <span>Phát hiện {when(a.createdAt)}{a.status === 'acked' && a.ackedAt ? ` · đã xác nhận ${when(a.ackedAt)}` : ''}</span>
+}
 
 export default async function AlertsPage({ searchParams }: { searchParams: SP }) {
-  const sev = (await searchParams).sev
-  const filter = (Array.isArray(sev) ? sev[0] : sev) ?? ''
-  const all = await (await getRepo()).alerts()
-  const list = filter ? all.filter(a => a.severity === (filter as Severity)) : all
+  const sp = await searchParams
+  const tab = (TABS.find(([v]) => v === one(sp.status))?.[0] ?? 'open') as AlertStatus
+  const sev = one(sp.sev)
+
+  const repo = await getRepo()
+  const me = repo.tasksSupported ? await getSessionProfile() : null
+  const canAct = me?.role === 'admin' && me.status === 'active'
+  const all = await repo.alerts(['open', 'acked', 'resolved'])
+  const inTab = all.filter(a => a.status === tab)
+  const list = sev ? inTab.filter(a => a.severity === (sev as Severity)) : inTab
+  const href = (o: { status?: string; sev?: string }) => {
+    const q = new URLSearchParams()
+    const s = o.status ?? tab, v = o.sev ?? sev
+    if (s !== 'open') q.set('status', s)
+    if (v) q.set('sev', v)
+    return q.size ? `/alerts?${q}` : '/alerts'
+  }
 
   return (
     <>
       <h1 className="text-xl font-bold">Alerts</h1>
+      <div className="flex flex-wrap gap-2 border-b border-line text-sm">
+        {TABS.map(([v, l]) => (
+          <Link key={v} href={href({ status: v })}
+            className={`-mb-px border-b-2 px-3 py-2 ${tab === v ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted hover:text-fg'}`}>
+            {l} ({all.filter(a => a.status === v).length})
+          </Link>
+        ))}
+      </div>
       <div className="flex flex-wrap gap-2 text-xs">
-        {FILTERS.map(([v, l]) => (
-          <Link key={v} href={v ? `/alerts?sev=${v}` : '/alerts'}
-            className={`rounded-lg border px-3 py-1.5 ${filter === v ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`}>
-            {l}{v ? ` (${all.filter(a => a.severity === v).length})` : ` (${all.length})`}
+        {SEV_FILTERS.map(([v, l]) => (
+          <Link key={v} href={href({ sev: v })}
+            className={`rounded-lg border px-3 py-1.5 ${sev === v ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`}>
+            {l} ({v ? inTab.filter(a => a.severity === v).length : inTab.length})
           </Link>
         ))}
       </div>
@@ -29,19 +62,24 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
         ) : (
           <ul>
             {list.map(a => (
-              <li key={a.id} className="flex items-start gap-3 border-b border-line/60 px-4 py-3 last:border-0">
+              <li key={a.id} className="flex flex-wrap items-start gap-3 border-b border-line/60 px-4 py-3 last:border-0">
                 <SeverityBadge s={a.severity} />
-                <div className="min-w-0 flex-1">
-                  <Link href={`/domains/${a.hostname}`} className="text-sm font-semibold hover:text-accent">{a.hostname}</Link>
+                <div className="min-w-0 flex-1 basis-64">
+                  <Link href={`/domains/${a.hostname}?alert=${a.id}`} className="text-sm font-semibold hover:text-accent">{a.hostname}</Link>
                   <span className="ml-2 rounded bg-line px-1.5 py-0.5 text-[10px] text-muted">{a.type}</span>
                   <p className="text-xs text-muted">{a.message}</p>
+                  <p className="mt-0.5 text-[11px] text-muted"><Meta a={a} /></p>
                 </div>
+                {canAct && <AlertActions id={a.id} status={a.status as 'open' | 'acked' | 'resolved'} hostname={a.hostname} />}
               </li>
             ))}
           </ul>
         )}
       </Panel>
-      <p className="text-xs text-muted">Việc xác nhận / đánh dấu đã xử lý (UC-09) sẽ làm ở giai đoạn P3 cùng job đồng bộ.</p>
+      <p className="text-xs text-muted">
+        Cảnh báo tự đóng khi số liệu hồi phục. &ldquo;Việc cần làm&rdquo; dùng để theo dõi và đo xem việc sửa có tác dụng không. Hai thứ này độc lập: cảnh báo tự đóng không có nghĩa việc đã có hiệu quả.
+        {!canAct && ' Chỉ Admin được xác nhận, đánh dấu đã xử lý và tạo việc.'}
+      </p>
     </>
   )
 }

@@ -59,7 +59,35 @@ export interface AlertRow {
   createdAt: string
   periodStart?: string
   periodEnd?: string
+  ackedAt?: string
+  resolvedAt?: string
+  /** true: Admin đóng tay; false: hệ thống tự đóng khi số liệu hồi phục. Chỉ có ý nghĩa khi status = resolved. */
+  resolvedByPerson?: boolean
 }
+
+export type TaskSource = 'alert' | 'seo_action' | 'manual'
+export type TaskStatusValue = 'open' | 'in_progress' | 'done' | 'cancelled'
+
+export interface TaskRow {
+  id: string
+  hostname: string
+  displayName: string
+  source: TaskSource
+  alertId: string | null
+  actionKey: string | null
+  title: string
+  description: string
+  assigneeId: string | null
+  assigneeEmail: string | null
+  dueDate: string | null
+  status: TaskStatusValue
+  resultNote: string | null
+  doneOn: string | null
+  createdAt: string
+}
+
+export interface TaskFilter { hostname?: string; assigneeId?: string; statuses?: TaskStatusValue[] }
+export interface MemberRef { id: string; email: string }
 
 export interface PeriodSummary {
   clicks: number

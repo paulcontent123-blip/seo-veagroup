@@ -12,6 +12,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   let user = 'Chế độ dev (chưa cấu hình đăng nhập)'
   let isAdmin = false
   let authed = false
+  let userId: string | null = null
   if (supabaseConfigured()) {
     const me = await getSessionProfile()
     if (!me) redirect('/login')
@@ -20,15 +21,17 @@ export default async function DashboardLayout({ children }: { children: React.Re
     user = me.email
     isAdmin = me.role === 'admin'
     authed = true
+    userId = me.userId
   }
 
   const repo = await getRepo()
   const [kind, alerts, last] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync()])
   const critical = alerts.filter(a => a.severity === 'critical' && a.status === 'open').length
+  const taskCount = userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
   return (
     <div className="flex min-h-screen">
-      <Sidebar criticalCount={critical} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
+      <Sidebar criticalCount={critical} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
       <div className="min-w-0 flex-1">
         <SourceBanner kind={kind} />
         <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">

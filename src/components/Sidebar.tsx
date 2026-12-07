@@ -6,7 +6,7 @@ import { GROUPS } from '@/lib/catalog'
 const item = (href: string, label: string, ico: string) => ({ href, label, ico })
 
 const SECTIONS = [
-  { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), item('/alerts', 'Alerts', '⚡')] },
+  { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), item('/alerts', 'Alerts', '⚡'), item('/tasks', 'Việc cần làm', '☑')] },
   {
     title: 'Domains',
     items: [item('/domains', `Tất cả (${GROUPS.reduce((n, g) => n + g.domains.length, 0)})`, '⊞'),
@@ -16,7 +16,7 @@ const SECTIONS = [
   { title: 'Hệ thống', items: [item('/settings', 'Settings', '⚙')] },
 ]
 
-export function Sidebar({ criticalCount, userLabel, isAdmin, canSignOut }: { criticalCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
+export function Sidebar({ criticalCount, taskCount, userLabel, isAdmin, canSignOut }: { criticalCount: number; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
   const path = usePathname()
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
 
@@ -45,6 +45,9 @@ export function Sidebar({ criticalCount, userLabel, isAdmin, canSignOut }: { cri
                 <span className="flex-1 truncate">{i.label}</span>
                 {i.href === '/alerts' && criticalCount > 0 && (
                   <span className="rounded-full bg-bad px-1.5 text-[10px] font-bold text-white">{criticalCount}</span>
+                )}
+                {i.href === '/tasks' && taskCount > 0 && (
+                  <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold text-white" title="Việc đang mở của bạn">{taskCount}</span>
                 )}
               </Link>
             ))}

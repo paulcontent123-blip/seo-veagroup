@@ -2,7 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { iso, lastDataDate } from '../dates'
 import type {
-  AlertRow, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, Severity, UptimeCheck,
+  AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, Severity, TaskFilter, TaskRow, UptimeCheck,
 } from '../types'
 import type { Repo } from './types'
 
@@ -11,7 +11,10 @@ interface GscDb { domain_id: string; date: string; clicks: number; impressions: 
 interface QueryDb { date: string; query: string; clicks: number; impressions: number; ctr: string | number; position: string | number }
 interface Ga4Db { domain_id: string; date: string; sessions: number; total_users: number; new_users: number; engaged_sessions: number; engagement_rate: string | number; avg_session_duration: string | number }
 interface UptimeDb { domain_id: string; checked_at: string; status_code: number | null; ok: boolean; response_ms: number | null }
-interface AlertDb { id: string; domain_id: string; type: string; severity: Severity; message: string; status: AlertRow['status']; created_at: string; period_start: string | null; period_end: string | null }
+interface AlertDb { id: string; domain_id: string; type: string; severity: Severity; message: string; status: AlertRow['status']; created_at: string; period_start: string | null; period_end: string | null; acked_at: string | null; resolved_at: string | null; resolved_by: string | null }
+interface TaskDb { id: string; domain_id: string; source: TaskRow['source']; alert_id: string | null; action_key: string | null; title: string; description: string; assignee_id: string | null; due_date: string | null; status: TaskRow['status']; result_note: string | null; done_on: string | null; created_at: string }
+const ALERT_COLS = 'id, domain_id, type, severity, message, status, created_at, period_start, period_end, acked_at, resolved_at, resolved_by'
+const TASK_COLS = 'id, domain_id, source, alert_id, action_key, title, description, assignee_id, due_date, status, result_note, done_on, created_at'
 
 const PAGE = 1000 // PostgREST mặc định chỉ trả 1000 dòng mỗi lần
 
@@ -47,6 +50,24 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       } satisfies Domain,
     }))
     return domainCache
+  }
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+  let directoryCache: Map<string, string> | null = null
+  async function directory() {
+    if (directoryCache) return directoryCache
+    const { data, error } = await sb.rpc('member_directory')
+    if (error) throw new Error(error.message)
+    directoryCache = new Map(((data ?? []) as { id: string; email: string }[]).map(m => [m.id, m.email]))
+    return directoryCache
+  }
+  function alertRow(r: AlertDb, map: Map<string, string>): AlertRow {
+    return {
+      id: r.id, hostname: map.get(r.domain_id) ?? '?', type: r.type, severity: r.severity as Severity,
+      message: r.message, status: r.status, createdAt: r.created_at,
+      periodStart: r.period_start ?? undefined, periodEnd: r.period_end ?? undefined,
+      ackedAt: r.acked_at ?? undefined, resolvedAt: r.resolved_at ?? undefined,
+      resolvedByPerson: r.status === 'resolved' ? r.resolved_by !== null : undefined,
+    }
   }
   const idToHost = async () => new Map((await domainRows()).map(r => [r.id, r.domain.hostname]))
   const hostToId = async (h: string) => (await domainRows()).find(r => r.domain.hostname === h)?.id
@@ -107,11 +128,11 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       }))
     },
 
-    async uptime(hostname) {
+    async uptime(hostname, days = 3) {
       const map = await idToHost()
       const id = hostname ? await hostToId(hostname) : undefined
       if (hostname && !id) return []
-      const since = new Date(now.getTime() - 3 * 86400000).toISOString()
+      const since = new Date(now.getTime() - days * 86400000).toISOString()
       const rows = await fetchAll<UptimeDb>((a, b) => {
         let q = sb.from('uptime_checks').select('domain_id, checked_at, status_code, ok, response_ms')
           .gte('checked_at', since).order('checked_at').range(a, b)
@@ -124,17 +145,57 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       }))
     },
 
-    async alerts() {
+    async alerts(statuses: AlertStatus[] = ['open', 'acked']) {
       const map = await idToHost()
-      const { data, error } = await sb.from('alerts')
-        .select('id, domain_id, type, severity, message, status, created_at, period_start, period_end')
-        .in('status', ['open', 'acked']).order('created_at', { ascending: false })
+      const { data, error } = await sb.from('alerts').select(ALERT_COLS)
+        .in('status', statuses).order('created_at', { ascending: false }).limit(300)
       if (error) throw new Error(error.message)
-      return ((data ?? []) as AlertDb[]).map<AlertRow>(r => ({
-        id: r.id, hostname: map.get(r.domain_id) ?? '?', type: r.type, severity: r.severity as Severity,
-        message: r.message, status: r.status, createdAt: r.created_at,
-        periodStart: r.period_start ?? undefined, periodEnd: r.period_end ?? undefined,
-      }))
+      return ((data ?? []) as AlertDb[]).map(r => alertRow(r, map))
+    },
+
+    async alertById(id) {
+      if (!UUID.test(id)) return null
+      const map = await idToHost()
+      const { data, error } = await sb.from('alerts').select(ALERT_COLS).eq('id', id).maybeSingle()
+      if (error) throw new Error(error.message)
+      return data ? alertRow(data as AlertDb, map) : null
+    },
+
+    tasksSupported: true,
+
+    async tasks(filter: TaskFilter = {}) {
+      const rows = await domainRows()
+      const byId = new Map(rows.map(r => [r.id, r.domain]))
+      let q = sb.from('tasks').select(TASK_COLS).order('created_at', { ascending: false }).limit(500)
+      if (filter.assigneeId) q = q.eq('assignee_id', filter.assigneeId)
+      if (filter.statuses?.length) q = q.in('status', filter.statuses)
+      if (filter.hostname) {
+        const id = await hostToId(filter.hostname)
+        if (!id) return []
+        q = q.eq('domain_id', id)
+      }
+      const [{ data, error }, members] = await Promise.all([q, directory()])
+      if (error) throw new Error(error.message)
+      return ((data ?? []) as TaskDb[]).flatMap<TaskRow>(r => {
+        const d = byId.get(r.domain_id)
+        if (!d) return []
+        return [{
+          id: r.id, hostname: d.hostname, displayName: d.displayName, source: r.source, alertId: r.alert_id,
+          actionKey: r.action_key, title: r.title, description: r.description, assigneeId: r.assignee_id,
+          assigneeEmail: r.assignee_id ? members.get(r.assignee_id) ?? null : null,
+          dueDate: r.due_date, status: r.status, resultNote: r.result_note, doneOn: r.done_on, createdAt: r.created_at,
+        }]
+      })
+    },
+
+    async openTaskCount(assigneeId) {
+      const { count } = await sb.from('tasks').select('id', { count: 'exact', head: true })
+        .eq('assignee_id', assigneeId).in('status', ['open', 'in_progress'])
+      return count ?? 0
+    },
+
+    async members() {
+      return [...(await directory())].map<MemberRef>(([id, email]) => ({ id, email }))
     },
 
     async lastSync() {

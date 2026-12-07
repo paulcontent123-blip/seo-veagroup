@@ -59,7 +59,7 @@ export async function applyAlerts(
     if (error) throw new Error(`alerts update: ${error.message}`)
   }
   if (toResolve.length) {
-    const { error } = await sb.from('alerts').update({ status: 'resolved' }).in('id', toResolve)
+    const { error } = await sb.from('alerts').update({ status: 'resolved', resolved_at: new Date().toISOString(), resolved_by: null }).in('id', toResolve)
     if (error) throw new Error(`alerts resolve: ${error.message}`)
   }
   return { opened: toInsert.length, updated: toUpdate.length, resolved: toResolve.length }

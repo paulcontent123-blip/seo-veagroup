@@ -1,4 +1,4 @@
-import type { AlertRow, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, UptimeCheck } from '../types'
+import type { AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, TaskFilter, TaskRow, UptimeCheck } from '../types'
 
 /** Giao diện đọc dữ liệu. Giao diện web chỉ biết interface này, không biết nguồn là mock hay Postgres. */
 export interface Repo {
@@ -10,8 +10,17 @@ export interface Repo {
   gscDaily(from: string, to: string, hostname?: string): Promise<GscDay[]>
   gscQueries(hostname: string, from: string, to: string): Promise<GscQueryRow[]>
   ga4Daily(from: string, to: string, hostname?: string): Promise<Ga4Day[]>
-  uptime(hostname?: string): Promise<UptimeCheck[]>
-  alerts(): Promise<AlertRow[]>
+  /** `days`: số ngày gần nhất (mặc định 3, đủ cho luật cảnh báo). */
+  uptime(hostname?: string, days?: number): Promise<UptimeCheck[]>
+  /** Mặc định chỉ cảnh báo đang hoạt động (open, acked). */
+  alerts(statuses?: AlertStatus[]): Promise<AlertRow[]>
+  alertById(id: string): Promise<AlertRow | null>
+  /** Việc cần làm chỉ có khi chạy với Supabase (chế độ dev bộ nhớ trả false và danh sách rỗng). */
+  readonly tasksSupported: boolean
+  tasks(filter?: TaskFilter): Promise<TaskRow[]>
+  openTaskCount(assigneeId: string): Promise<number>
+  /** Danh bạ thành viên đang hoạt động (chọn người nhận việc). */
+  members(): Promise<MemberRef[]>
   /** Lần đồng bộ thành công gần nhất (ISO) hoặc null. */
   lastSync(): Promise<string | null>
 }

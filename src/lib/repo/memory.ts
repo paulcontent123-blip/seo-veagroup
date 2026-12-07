@@ -5,7 +5,7 @@ import {
   generateGa4Daily, generateGscDaily, generateQueries, generateUptime,
 } from '../mock/generator'
 import { evaluateAlerts } from '../rules/alerts'
-import type { AlertRow, Domain } from '../types'
+import type { AlertRow, AlertStatus, Domain } from '../types'
 import type { Repo } from './types'
 
 export function createMemoryRepo(now = new Date()): Repo {
@@ -27,18 +27,28 @@ export function createMemoryRepo(now = new Date()): Repo {
     gscQueries: async (hostname, from, to) => generateQueries(hostname, from, to, end, 60),
     ga4Daily: async (from, to, hostname) =>
       (hostname ? [hostname] : hosts).flatMap(h => generateGa4Daily(h, from, to, end)),
-    uptime: async hostname =>
-      (hostname ? [hostname] : hosts).flatMap(h => generateUptime(h, now)),
-    alerts: async () => {
-      const from = addDays(end, -13)
-      const gsc = hosts.flatMap(h => generateGscDaily(h, from, end, end))
-      const uptime = hosts.flatMap(h => generateUptime(h, now))
-      return evaluateAlerts({ hostnames: hosts, gsc, uptime, dataEnd: end }).map<AlertRow>(a => ({
-        id: `${a.hostname}:${a.type}`, hostname: a.hostname, type: a.type, severity: a.severity,
-        message: a.message, status: 'open', createdAt: now.toISOString(),
-        periodStart: a.periodStart, periodEnd: a.periodEnd,
-      }))
+    uptime: async (hostname, days = 3) =>
+      (hostname ? [hostname] : hosts).flatMap(h => generateUptime(h, now, days)),
+    tasksSupported: false,
+    tasks: async () => [],
+    openTaskCount: async () => 0,
+    members: async () => [],
+    alertById: async id => (await memoryAlerts()).find(a => a.id === id) ?? null,
+    alerts: async (statuses: AlertStatus[] = ['open', 'acked']) => {
+      if (!statuses.includes('open')) return []
+      return memoryAlerts()
     },
     lastSync: async () => now.toISOString(),
+  }
+
+  async function memoryAlerts(): Promise<AlertRow[]> {
+    const from = addDays(end, -13)
+    const gsc = hosts.flatMap(h => generateGscDaily(h, from, end, end))
+    const uptime = hosts.flatMap(h => generateUptime(h, now))
+    return evaluateAlerts({ hostnames: hosts, gsc, uptime, dataEnd: end }).map<AlertRow>(a => ({
+      id: `${a.hostname}:${a.type}`, hostname: a.hostname, type: a.type, severity: a.severity,
+      message: a.message, status: 'open', createdAt: now.toISOString(),
+      periodStart: a.periodStart, periodEnd: a.periodEnd,
+    }))
   }
 }

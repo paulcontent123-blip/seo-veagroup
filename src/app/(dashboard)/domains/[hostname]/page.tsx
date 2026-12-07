@@ -1,9 +1,15 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { BarChart } from '@/components/BarChart'
+import { DailyChart } from '@/components/DailyChart'
+import { DueLabel, MeasurementView, TaskStatusBadge } from '@/components/tasks'
 import { DeployBadge, InsightPanel, Kpi, Panel, PeriodPicker, SeverityBadge } from '@/components/ui'
+import { addDays } from '@/lib/dates'
+import { keywordDiff } from '@/lib/tasks/keyword-diff'
+import { loadMeasurements } from '@/lib/tasks/load'
+import { getSessionProfile } from '@/lib/users/session'
 import { aggregateQueries, inRange, pctChange, previousPeriod, sumByDate, sumByMonth, summarize } from '@/lib/aggregate'
-import { fmtDuration, fmtNum, fmtPct, fmtPos } from '@/lib/format'
+import { fmtDate, fmtDuration, fmtNum, fmtPct, fmtPos } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
 import { buildInsight } from '@/lib/rules/insight'
@@ -26,13 +32,30 @@ export default async function DomainDetailPage({ params, searchParams }: { param
   const d = new Date(end + 'T00:00:00Z')
   const chartFrom = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5, 1)).toISOString().slice(0, 10)
 
-  const [gsc, queries, ga4, uptime, alerts] = await Promise.all([
+  const sp = await searchParams
+  const alertParam = Array.isArray(sp.alert) ? sp.alert[0] : sp.alert
+  const alertCtx = alertParam ? await repo.alertById(alertParam) : null
+  const ctx = alertCtx && alertCtx.hostname === hostname ? alertCtx : null
+  const kwEnd = ctx?.periodEnd && ctx.periodEnd < end ? ctx.periodEnd : end
+  const me = repo.tasksSupported ? await getSessionProfile() : null
+  const isAdmin = me?.role === 'admin' && me.status === 'active'
+
+  const [gsc, queries, ga4, uptime, alerts, kwRows, tasks] = await Promise.all([
     repo.gscDaily(prevP.from < chartFrom ? prevP.from : chartFrom, end, hostname),
     repo.gscQueries(hostname, period.from, period.to),
     repo.ga4Daily(prevP.from, period.to, hostname),
-    repo.uptime(hostname),
+    repo.uptime(hostname, 14),
     repo.alerts().then(a => a.filter(x => x.hostname === hostname)),
+    repo.gscQueries(hostname, addDays(kwEnd, -13), kwEnd),
+    repo.tasks({ hostname }),
   ])
+  const measurements = await loadMeasurements(repo, tasks)
+  const kwMoves = keywordDiff(kwRows, kwEnd)
+  const today = new Date().toISOString().slice(0, 10)
+  const sourceMock = (await repo.sourceKind()) === 'mock'
+  const daily = sumByDate(inRange(gsc, addDays(end, -89), end)).map(r => ({ date: r.date, clicks: r.clicks }))
+  const band = ctx?.periodStart && ctx.periodEnd ? { from: ctx.periodStart, to: ctx.periodEnd, label: 'Kỳ cảnh báo' } : undefined
+  const prevBand = band ? (() => { const len = Math.round((Date.parse(band.to) - Date.parse(band.from)) / 86400000) + 1; return { from: addDays(band.from, -len), to: addDays(band.from, -1), label: 'Kỳ trước' } })() : undefined
 
   const cur = summarize(inRange(gsc, period.from, period.to))
   const prev = summarize(inRange(gsc, prevP.from, prevP.to))
@@ -64,6 +87,19 @@ export default async function DomainDetailPage({ params, searchParams }: { param
         <PeriodPicker base={`/domains/${hostname}`} range={period.range} from={period.from} to={period.to} />
       </div>
 
+      {ctx && (
+        <div className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3">
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <SeverityBadge s={ctx.severity} />
+            <b>Cảnh báo {ctx.type}</b>
+            {ctx.periodStart && ctx.periodEnd && <span className="text-muted">· {fmtDate(ctx.periodStart)} đến {fmtDate(ctx.periodEnd)}</span>}
+            <span className="text-muted">· {ctx.status === 'open' ? 'đang mở' : ctx.status === 'acked' ? 'đã xác nhận' : 'đã đóng'}</span>
+            <Link href="/alerts" className="ml-auto text-xs text-muted hover:text-fg">← Về danh sách cảnh báo</Link>
+          </div>
+          <p className="mt-1 text-xs text-muted">{ctx.message}</p>
+        </div>
+      )}
+
       {hasData && (
         <>
           <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -81,6 +117,10 @@ export default async function DomainDetailPage({ params, searchParams }: { param
               <Kpi label="Thời gian TB / session" value={fmtDuration(ga.dur / ga.sessions)} />
             </div>
           )}
+
+          <Panel title="Clicks theo ngày" sub={band ? 'Vùng đỏ là kỳ cảnh báo, vùng xanh nhạt là kỳ liền trước' : '90 ngày gần nhất'}>
+            <div className="p-4"><DailyChart data={daily} alert={band} prev={prevBand} /></div>
+          </Panel>
 
           <div className="grid gap-4 lg:grid-cols-2">
             <Panel title="Clicks theo tháng" sub="6 tháng gần nhất"><div className="p-4"><BarChart data={monthly} xKey="label" yKey="clicks" /></div></Panel>
@@ -121,6 +161,70 @@ export default async function DomainDetailPage({ params, searchParams }: { param
           </Panel>
         </>
       )}
+
+      {hasData && (
+        <Panel title="Từ khóa thay đổi mạnh nhất" sub={`7 ngày kết thúc ${fmtDate(kwEnd)} so với 7 ngày trước đó. Gợi ý để điều tra, không phải kết luận nguyên nhân.`}>
+          <div className="grid gap-0 md:grid-cols-2 md:divide-x md:divide-line">
+            {([['Rơi mạnh nhất', kwMoves.losers, 'text-bad'], ['Tăng mạnh nhất', kwMoves.gainers, 'text-ok']] as const).map(([title, list, cls]) => (
+              <div key={title} className="p-4">
+                <h3 className={`mb-2 text-xs font-bold uppercase tracking-wide ${cls}`}>{title === 'Rơi mạnh nhất' ? '↓' : '↑'} {title}</h3>
+                {list.length === 0 ? <p className="text-xs text-muted">Không có thay đổi đáng kể.</p> : (
+                  <ul className="space-y-1.5">
+                    {list.map(m => (
+                      <li key={m.query} className="flex items-baseline gap-2 text-[13px]">
+                        <span className="min-w-0 flex-1 truncate" title={m.query}>{m.query}</span>
+                        <span className="tabular text-xs text-muted">{fmtNum(m.prevClicks)} → {fmtNum(m.clicks)}</span>
+                        <span className={`tabular w-14 text-right text-xs font-semibold ${cls}`}>{m.clicksDelta > 0 ? '+' : ''}{fmtNum(m.clicksDelta)}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+            ))}
+          </div>
+        </Panel>
+      )}
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Panel title="Lịch sử uptime" sub="Các lần kiểm tra gần nhất">
+          {uptime.length === 0 ? <p className="p-4 text-sm text-muted">Chưa có lần kiểm tra nào.</p> : (
+            <table className="tabular w-full text-[13px]">
+              <tbody>
+                {[...uptime].reverse().slice(0, 10).map((u, i) => (
+                  <tr key={i} className="border-b border-line/60 last:border-0">
+                    <td className="px-4 py-1.5 text-xs text-muted">{new Date(u.checkedAt).toLocaleString('vi-VN')}</td>
+                    <td className={`px-3 py-1.5 font-semibold ${u.ok ? 'text-ok' : 'text-bad'}`}>{u.ok ? 'Sống' : 'Lỗi'}{u.statusCode ? ` · ${u.statusCode}` : ''}</td>
+                    <td className="px-4 py-1.5 text-right text-xs text-muted">{u.responseMs != null ? `${fmtNum(u.responseMs)} ms` : '–'}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </Panel>
+
+        <Panel title="Việc của domain này" action={isAdmin ? <Link href={`/tasks?new=1&host=${encodeURIComponent(hostname)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">+ Tạo việc</Link> : undefined}>
+          {!repo.tasksSupported ? <p className="p-4 text-sm text-muted">Việc cần làm cần kết nối Supabase.</p>
+            : tasks.length === 0 ? <p className="p-4 text-sm text-muted">Chưa có việc nào.</p> : (
+              <ul>
+                {tasks.map(t => {
+                  const m = measurements.get(t.id)
+                  return (
+                    <li key={t.id} className="space-y-2 border-b border-line/60 px-4 py-3 last:border-0">
+                      <div className="flex items-start gap-2">
+                        <TaskStatusBadge s={t.status} />
+                        <div className="min-w-0 flex-1">
+                          <Link href={`/tasks?task=${t.id}`} className="text-sm font-medium hover:text-accent">{t.title}</Link>
+                          <p className="text-[11px] text-muted">{t.assigneeEmail ?? 'Chưa giao'} · hạn <DueLabel status={t.status} dueDate={t.dueDate} today={today} /></p>
+                        </div>
+                      </div>
+                      {m && t.doneOn && <MeasurementView m={m} mock={sourceMock} doneOn={t.doneOn} dataEnd={end} />}
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+        </Panel>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Panel title="Cảnh báo đang mở">

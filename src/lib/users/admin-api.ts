@@ -36,7 +36,10 @@ export async function touchSignIn(userId: string): Promise<void> {
   await createAdminClient().from('profiles').update({ last_sign_in_at: new Date().toISOString() }).eq('id', userId)
 }
 
-/** Ghi audit_log. `diff` KHÔNG được chứa mật khẩu. */
-export async function writeAudit(actorId: string, action: string, entityId: string, diff: Record<string, unknown>): Promise<void> {
-  await createAdminClient().from('audit_log').insert({ actor_id: actorId, action, entity: 'profile', entity_id: entityId, diff })
+/** Ghi audit_log (service role, vì không có policy ghi cho người dùng). `diff` KHÔNG được chứa mật khẩu hay dữ liệu nhạy cảm. */
+export async function writeAuditLog(actorId: string, action: string, entity: string, entityId: string, diff: Record<string, unknown>): Promise<void> {
+  await createAdminClient().from('audit_log').insert({ actor_id: actorId, action, entity, entity_id: entityId, diff })
 }
+
+export const writeAudit = (actorId: string, action: string, entityId: string, diff: Record<string, unknown>) =>
+  writeAuditLog(actorId, action, 'profile', entityId, diff)
