@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { BarChart } from '@/components/BarChart'
 import { DomainTable } from '@/components/DomainTable'
 import { Kpi, Panel, PeriodPicker, SeverityBadge } from '@/components/ui'
-import { pctChange, sumByDate, sumByMonth } from '@/lib/aggregate'
+import { inRange, pctChange, previousPeriod, sumByDate, sumByMonth } from '@/lib/aggregate'
 import { fmtNum, fmtPct, fmtPos } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
@@ -33,6 +33,17 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
   const chartFrom = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5, 1)).toISOString().slice(0, 10)
   const monthly = sumByMonth(sumByDate(await repo.gscDaily(chartFrom, end)))
 
+  // Traffic (sessions GA4): biểu đồ 6 tháng và so với kỳ liền trước.
+  const prevPeriod = previousPeriod(period.from, period.to)
+  const ga4 = await repo.ga4Daily(prevPeriod.from < chartFrom ? prevPeriod.from : chartFrom, end)
+  const totalSessions = (from: string, to: string) => inRange(ga4, from, to).reduce((n, r) => n + r.sessions, 0)
+  const sessions = totalSessions(period.from, period.to)
+  const prevSessions = totalSessions(prevPeriod.from, prevPeriod.to)
+  const byMonth = new Map<string, number>()
+  for (const r of inRange(ga4, chartFrom, end)) byMonth.set(r.date.slice(0, 7), (byMonth.get(r.date.slice(0, 7)) ?? 0) + r.sessions)
+  const traffic = [...byMonth].sort(([a], [b]) => a.localeCompare(b))
+    .map(([m, value]) => ({ label: `T${Number(m.slice(5))}/${m.slice(2, 4)}`, sessions: value }))
+
   const top = [...rows].filter(r => r.hasData).sort((a, b) => b.cur.clicks - a.cur.clicks).slice(0, 8)
   const deployed = rows.filter(r => r.deployed).length
 
@@ -44,7 +55,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
         <PeriodPicker base="/" range={period.range} from={period.from} to={period.to} />
       </div>
 
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <Kpi label="Sessions (GA4)" value={fmtNum(sessions)} delta={pctChange(sessions, prevSessions)} />
         <Kpi label="Clicks" value={fmtNum(cur.clicks)} delta={pctChange(cur.clicks, prev.clicks)} />
         <Kpi label="Impressions" value={fmtNum(cur.impressions)} delta={pctChange(cur.impressions, prev.impressions)} />
         <Kpi label="CTR" value={fmtPct(cur.ctr)} delta={pctChange(cur.ctr, prev.ctr)} />
@@ -52,7 +64,13 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
         <Kpi label="Domain deployed" value={`${deployed}/${rows.length}`} />
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-3">
+        <Panel title="Traffic theo tháng" sub="Sessions GA4 · 6 tháng gần nhất">
+          <div className="p-4">
+            {traffic.length ? <BarChart data={traffic} xKey="label" yKey="sessions" color="var(--warn)" />
+              : <p className="py-16 text-center text-sm text-muted">Chưa có dữ liệu GA4.</p>}
+          </div>
+        </Panel>
         <Panel title="GSC Clicks theo tháng" sub="Toàn hệ thống · 6 tháng gần nhất">
           <div className="p-4"><BarChart data={monthly} xKey="label" yKey="clicks" /></div>
         </Panel>
