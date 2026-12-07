@@ -19,6 +19,21 @@ const SECTIONS = [
   { title: 'Hệ thống', items: [item('/settings', 'Settings', '⚙')] },
 ]
 
+/** "admin@veagroup.com" → tên "Admin", chữ đại diện "A". */
+function UserChip({ label, role }: { label: string; role: string }) {
+  const local = label.split('@')[0]
+  const name = local.charAt(0).toUpperCase() + local.slice(1)
+  return (
+    <>
+      <span className="grid h-[26px] w-[26px] shrink-0 place-items-center rounded-full bg-accent text-[10px] font-bold text-white">{name.charAt(0)}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-xs font-semibold">{name}</span>
+        <span className="block text-[10px] text-faint">{role}</span>
+      </span>
+    </>
+  )
+}
+
 export function Sidebar({ domainCount, urgentAlerts, taskCount, userLabel, isAdmin, canSignOut }: { domainCount: number; urgentAlerts: BadgeAlert[]; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
   const path = usePathname()
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
@@ -55,13 +70,24 @@ export function Sidebar({ domainCount, urgentAlerts, taskCount, userLabel, isAdm
           </div>
         ))}
       </div>
-      <div className="space-y-1.5 border-t border-line px-4 py-3 text-xs text-muted">
-        <div className="truncate" title={userLabel}>{userLabel}</div>
-        {canSignOut && (
-          <div className="flex items-center gap-3">
-            <Link href="/account/password" className="hover:text-fg">Đổi mật khẩu</Link>
-            <form action="/auth/signout" method="post"><button className="hover:text-fg">Đăng xuất</button></form>
-          </div>
+      {/* Chân thanh bên theo demo: ảnh đại diện, tên, vai trò. Bấm để mở Đổi mật khẩu / Đăng xuất. */}
+      <div className="border-t border-line px-[7px] py-2.5">
+        {canSignOut ? (
+          <details key={path} className="group relative">
+            <summary className="flex cursor-pointer list-none items-center gap-2 rounded-md px-[9px] py-[7px] hover:bg-line/50 [&::-webkit-details-marker]:hidden">
+              <UserChip label={userLabel} role={isAdmin ? 'Admin' : 'Viewer'} />
+              <span aria-hidden className="text-[10px] text-faint transition-transform group-open:rotate-180">▲</span>
+            </summary>
+            <div className="absolute inset-x-0 bottom-full z-40 mb-1 rounded-lg border border-line bg-card p-1 shadow-lg">
+              <div className="truncate border-b border-line px-2.5 py-1.5 text-[11px] text-faint" title={userLabel}>{userLabel}</div>
+              <Link href="/account/password" className="block rounded-md px-2.5 py-1.5 text-xs text-muted hover:bg-line/50 hover:text-fg">🔑 Đổi mật khẩu</Link>
+              <form action="/auth/signout" method="post">
+                <button className="block w-full rounded-md px-2.5 py-1.5 text-left text-xs text-bad hover:bg-bad/10">⎋ Đăng xuất</button>
+              </form>
+            </div>
+          </details>
+        ) : (
+          <div className="px-[9px] py-[7px] text-[11px] text-faint">{userLabel}</div>
         )}
       </div>
     </nav>
