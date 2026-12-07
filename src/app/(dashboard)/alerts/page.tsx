@@ -5,12 +5,13 @@ import { getRepo } from '@/lib/repo'
 import { getSessionProfile } from '@/lib/users/session'
 import type { AlertRow, AlertStatus, Severity } from '@/lib/types'
 import { AlertActions } from './AlertActions'
+import { fmtDateTime } from '@/lib/format'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const SEV_FILTERS: [string, string][] = [['', 'Tất cả'], ['critical', '🔴 Critical'], ['high', '🟠 High'], ['medium', '🟡 Medium']]
 const TABS: [AlertStatus, string][] = [['open', 'Đang mở'], ['acked', 'Đã xác nhận'], ['resolved', 'Đã xử lý']]
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
-const when = (iso: string) => new Date(iso).toLocaleString('vi-VN')
+const when = (iso: string) => fmtDateTime(iso)
 
 function Meta({ a }: { a: AlertRow }) {
   if (a.status === 'resolved') {

@@ -6,6 +6,7 @@ import { DEMO_SITE, loadLatestScans, loadPages } from '@/lib/seo/store'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { ScanButton } from './forms'
+import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
 
@@ -68,7 +69,7 @@ export default async function AuditPage() {
                   <td className="px-3 py-2 text-xs">
                     {!r.scan ? <span className="text-muted">chưa quét</span>
                       : r.scan.status === 'failed' ? <span className="text-bad" title={r.scan.error ?? ''}>lỗi: {r.scan.error?.replace('Không truy cập được trang chủ: ', 'không truy cập được, ').slice(0, 60)}</span>
-                        : <span className="text-muted">{new Date(r.scan.startedAt).toLocaleString('vi-VN')}</span>}
+                        : <span className="text-muted">{fmtDateTime(r.scan.startedAt)}</span>}
                   </td>
                   {isAdmin && <td className="px-4 py-2"><div className="flex justify-end"><ScanButton site={r.site} /></div></td>}
                 </tr>

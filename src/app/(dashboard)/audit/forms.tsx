@@ -1,29 +1,27 @@
 'use client'
 import { useActionState, useState } from 'react'
+import { withToast } from '@/components/toast'
 import { applyOverride, revertOverride, scanSite, type AuditState } from './actions'
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-line/50 disabled:opacity-50'
 const primary = 'rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60'
 
-function Msg({ s }: { s: AuditState }) {
-  if (s?.error) return <span role="alert" className="text-xs text-bad">{s.error}</span>
-  if (s?.ok) return <span role="status" className="text-xs text-ok">{s.ok}</span>
-  return null
-}
+/** Bọc server action để kết quả hiện thành thông báo. */
+const notify = (action: (prev: AuditState, fd: FormData) => Promise<AuditState>) =>
+  (prev: AuditState, fd: FormData) => withToast(() => action(prev, fd))
 
 export function ScanButton({ site, label = 'Quét', strong }: { site: string; label?: string; strong?: boolean }) {
-  const [state, action, pending] = useActionState<AuditState, FormData>(scanSite, null)
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(scanSite), null)
   return (
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="site" value={site} />
       <button disabled={pending} className={strong ? primary : btn}>{pending ? 'Đang quét…' : label}</button>
-      <Msg s={state} />
     </form>
   )
 }
 
 export function ApplyForm({ path, field, suggestion, original }: { path: string; field: 'title' | 'description'; suggestion: string; original: string | null }) {
-  const [state, action, pending] = useActionState<AuditState, FormData>(applyOverride, null)
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(applyOverride), null)
   const [value, setValue] = useState(suggestion)
   const max = field === 'title' ? 70 : 170
   return (
@@ -44,19 +42,17 @@ export function ApplyForm({ path, field, suggestion, original }: { path: string;
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <button disabled={pending || value.length > max || !value.trim()} className={primary}>{pending ? 'Đang áp dụng…' : 'Duyệt và áp dụng'}</button>
-        <Msg s={state} />
       </div>
     </form>
   )
 }
 
 export function RevertButton({ id }: { id: string }) {
-  const [state, action, pending] = useActionState<AuditState, FormData>(revertOverride, null)
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(revertOverride), null)
   return (
     <form action={action} className="flex items-center gap-2">
       <input type="hidden" name="id" value={id} />
       <button disabled={pending} className={btn}>Hoàn tác</button>
-      <Msg s={state} />
     </form>
   )
 }

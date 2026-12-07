@@ -1,7 +1,8 @@
 import { Sidebar } from '@/components/Sidebar'
 import { Topbar } from '@/components/Topbar'
+import { Toaster } from '@/components/toast'
 import { SourceBanner } from '@/components/ui'
-import { fmtDate } from '@/lib/format'
+import { fmtDate, fmtDateTime } from '@/lib/format'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { redirect } from 'next/navigation'
@@ -36,13 +37,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="flex min-h-screen">
       <Sidebar criticalCount={critical} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
       <div className="min-w-0 flex-1">
+        <Toaster />
         <Topbar canSync={authed && isAdmin} />
         <SourceBanner kind={kind} />
         <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
           {children}
           <p className="pt-2 text-center text-[11px] text-muted">
             Dữ liệu đến ngày {fmtDate(repo.dataEnd())} (Search Console trễ khoảng 3 ngày)
-            {last ? ` · đồng bộ lần cuối ${new Date(last).toLocaleString('vi-VN')}` : ' · chưa có lần đồng bộ nào'}
+            {last ? ` · đồng bộ lần cuối ${fmtDateTime(last)}` : ' · chưa có lần đồng bộ nào'}
           </p>
         </main>
       </div>

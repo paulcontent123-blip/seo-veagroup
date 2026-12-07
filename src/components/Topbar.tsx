@@ -1,7 +1,8 @@
 'use client'
 import { usePathname } from 'next/navigation'
-import { useState, useTransition } from 'react'
-import { syncNow, type SyncState } from '@/app/(dashboard)/sync-action'
+import { useTransition } from 'react'
+import { syncNow } from '@/app/(dashboard)/sync-action'
+import { withToast } from '@/components/toast'
 import { GROUPS } from '@/lib/catalog'
 
 const TITLES: [string, string][] = [
@@ -31,17 +32,14 @@ function ThemeToggle() {
 
 export function Topbar({ canSync }: { canSync: boolean }) {
   const path = usePathname()
-  const [state, setState] = useState<SyncState>(null)
   const [pending, start] = useTransition()
   return (
     <div className="sticky top-0 z-30 flex h-[50px] items-center gap-3 border-b border-line bg-bg2 px-5">
       <div className="truncate text-sm font-bold">{titleOf(path)}</div>
       <div className="ml-auto flex items-center gap-2">
-        {state?.error && <span role="alert" className="max-w-xs truncate text-xs text-bad" title={state.error}>{state.error}</span>}
-        {state?.ok && <span role="status" className="hidden text-xs text-ok sm:inline">{state.ok}</span>}
         {canSync && (
           <button type="button" disabled={pending} className={btn} title="Đồng bộ dữ liệu và kiểm tra các website"
-            onClick={() => { setState(null); start(async () => setState(await syncNow())) }}>
+            onClick={() => start(async () => { await withToast(syncNow) })}>
             {pending ? 'Đang đồng bộ…' : '↻ Sync'}
           </button>
         )}

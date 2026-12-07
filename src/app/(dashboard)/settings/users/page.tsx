@@ -2,6 +2,7 @@ import { Panel } from '@/components/ui'
 import { supabaseConfigured, createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { CreateUsersForm, MemberRow } from './components'
+import { fmtDateTime } from '@/lib/format'
 
 export const dynamic = 'force-dynamic'
 
@@ -36,7 +37,7 @@ export default async function UsersPage() {
                 <MemberRow key={m.id} isSelf={m.id === me.userId} m={{
                   id: m.id, email: m.email, role: m.role, status: m.status,
                   mustChange: m.must_change_password,
-                  lastSignIn: m.last_sign_in_at ? new Date(m.last_sign_in_at).toLocaleString('vi-VN') : null,
+                  lastSignIn: m.last_sign_in_at ? fmtDateTime(m.last_sign_in_at) : null,
                 }} />
               ))}
             </tbody>

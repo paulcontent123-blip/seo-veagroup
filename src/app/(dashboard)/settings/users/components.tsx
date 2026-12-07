@@ -1,5 +1,6 @@
 'use client'
 import { useActionState, useState, useTransition } from 'react'
+import { withToast } from '@/components/toast'
 import { createUsers, resetPassword, setRole, setStatus, type CreateState, type SimpleState } from './actions'
 
 const field = 'rounded-lg border border-line bg-bg2 px-3 py-2 text-sm outline-none focus:border-accent'
@@ -48,12 +49,12 @@ export function CreateUsersForm() {
 interface Member { id: string; email: string; role: string; status: string; mustChange: boolean; lastSignIn: string | null }
 
 export function MemberRow({ m, isSelf }: { m: Member; isSelf: boolean }) {
-  const [msg, setMsg] = useState<string | null>(null)
   const [pending, start] = useTransition()
   const [reset, setReset] = useState(false)
-  const [rs, rAction, rPending] = useActionState<SimpleState, FormData>(resetPassword, null)
+  const [, rAction, rPending] = useActionState<SimpleState, FormData>(
+    (prev, fd) => withToast(() => resetPassword(prev, fd), 'Đã đặt lại. Người dùng phải đổi ở lần đăng nhập kế.'), null)
 
-  const run = (f: () => Promise<SimpleState>) => start(async () => { const r = await f(); setMsg(r?.error ?? null) })
+  const run = (f: () => Promise<SimpleState>) => start(async () => { await withToast(f, `Đã cập nhật ${m.email}`) })
   const disabled = m.status === 'disabled'
 
   return (
@@ -79,19 +80,14 @@ export function MemberRow({ m, isSelf }: { m: Member; isSelf: boolean }) {
           )}
         </td>
       </tr>
-      {(msg || reset) && (
+      {reset && (
         <tr className="bg-bg2/50">
           <td colSpan={6} className="px-4 py-2">
-            {msg && <p role="alert" className="text-sm text-bad">{msg}</p>}
-            {reset && (
               <form action={rAction} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="userId" value={m.id} />
                 <input name="password" type="password" required autoComplete="new-password" placeholder="Mật khẩu mới (tối thiểu 10 ký tự)" className={`${field} w-72`} />
                 <button disabled={rPending} className={btn}>{rPending ? 'Đang lưu…' : 'Lưu mật khẩu mới'}</button>
-                {rs?.error && <span role="alert" className="text-sm text-bad">{rs.error}</span>}
-                {rs?.ok && <span className="text-sm text-ok">Đã đặt lại. Người dùng phải đổi ở lần đăng nhập kế.</span>}
               </form>
-            )}
           </td>
         </tr>
       )}

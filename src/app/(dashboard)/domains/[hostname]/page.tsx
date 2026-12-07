@@ -9,7 +9,7 @@ import { keywordDiff } from '@/lib/tasks/keyword-diff'
 import { loadMeasurements } from '@/lib/tasks/load'
 import { getSessionProfile } from '@/lib/users/session'
 import { aggregateQueries, inRange, pctChange, previousPeriod, sumByDate, sumByMonth, summarize } from '@/lib/aggregate'
-import { fmtDate, fmtDuration, fmtNum, fmtPct, fmtPos } from '@/lib/format'
+import { fmtDate, fmtDuration, fmtNum, fmtPct, fmtPos, fmtDateTime } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
@@ -91,7 +91,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
 
       {lastCheck && !lastCheck.ok && (
         <p className="rounded-xl border border-bad/30 bg-bad/10 px-4 py-3 text-sm text-bad">
-          Website không truy cập được ở lần kiểm tra gần nhất ({new Date(lastCheck.checkedAt).toLocaleString('vi-VN')}{lastCheck.statusCode ? `, mã ${lastCheck.statusCode}` : ''}).
+          Website không truy cập được ở lần kiểm tra gần nhất ({fmtDateTime(lastCheck.checkedAt)}{lastCheck.statusCode ? `, mã ${lastCheck.statusCode}` : ''}).
           Số liệu mô phỏng của web này được ẩn để không gây hiểu nhầm.
         </p>
       )}
@@ -201,7 +201,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
               <tbody>
                 {[...uptime].reverse().slice(0, 10).map((u, i) => (
                   <tr key={i} className="border-b border-line/60 last:border-0">
-                    <td className="px-4 py-1.5 text-xs text-muted">{new Date(u.checkedAt).toLocaleString('vi-VN')}</td>
+                    <td className="px-4 py-1.5 text-xs text-muted">{fmtDateTime(u.checkedAt)}</td>
                     <td className={`px-3 py-1.5 font-semibold ${u.ok ? 'text-ok' : 'text-bad'}`}>{u.ok ? 'Sống' : 'Lỗi'}{u.statusCode ? ` · ${u.statusCode}` : ''}</td>
                     <td className="px-4 py-1.5 text-right text-xs text-muted">{u.responseMs != null ? `${fmtNum(u.responseMs)} ms` : '–'}</td>
                   </tr>

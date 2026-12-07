@@ -9,6 +9,7 @@ import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { ApplyForm, RevertButton, ScanButton } from '../forms'
+import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
 
@@ -53,7 +54,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         <div>
           <h1 className="text-xl font-bold">{name}</h1>
           <p className="text-xs text-muted">
-            {scan ? `Quét lúc ${new Date(scan.startedAt).toLocaleString('vi-VN')} · ${pages.length} trang` : 'Chưa quét lần nào'}
+            {scan ? `Quét lúc ${fmtDateTime(scan.startedAt)} · ${pages.length} trang` : 'Chưa quét lần nào'}
             {isDemo && <> · <a href="/demo-site" target="_blank" rel="noopener noreferrer" className="text-accent">Mở site mẫu ↗</a></>}
           </p>
         </div>
