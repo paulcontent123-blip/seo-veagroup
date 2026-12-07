@@ -4,15 +4,17 @@ import { inRange, pctChange, summarize } from '../aggregate'
 import type { GscDay, Severity, UptimeCheck } from '../types'
 
 export interface AlertParams {
-  click_drop: { window_days: number; high_pct: number; critical_pct: number }
-  position_drop: { window_days: number; min_diff: number }
+  /** `min_clicks`: kỳ trước phải có ít nhất chừng này clicks; số quá nhỏ (2 → 0) không phải là sụt giảm đáng báo. */
+  click_drop: { window_days: number; high_pct: number; critical_pct: number; min_clicks: number }
+  /** `min_impressions`: mỗi kỳ phải đủ lượt hiển thị thì vị trí trung bình mới có ý nghĩa. */
+  position_drop: { window_days: number; min_diff: number; min_impressions: number }
   slow_response: { threshold_ms: number; high_ms: number; min_checks: number }
   site_down: { consecutive: number }
 }
 
 export const DEFAULT_ALERT_PARAMS: AlertParams = {
-  click_drop: { window_days: 7, high_pct: 20, critical_pct: 30 },
-  position_drop: { window_days: 7, min_diff: 1.5 },
+  click_drop: { window_days: 7, high_pct: 20, critical_pct: 30, min_clicks: 20 },
+  position_drop: { window_days: 7, min_diff: 1.5, min_impressions: 100 },
   slow_response: { threshold_ms: 500, high_ms: 1000, min_checks: 3 },
   site_down: { consecutive: 3 },
 }
@@ -53,7 +55,7 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
 
     if (cur.days === w && prev.days === w) {
       const change = pctChange(cur.clicks, prev.clicks)
-      if (change !== null && -change > params.click_drop.high_pct) {
+      if (change !== null && prev.clicks >= params.click_drop.min_clicks && -change > params.click_drop.high_pct) {
         const drop = -change
         out.push({
           hostname, type: 'click_drop',
@@ -66,7 +68,8 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
       const wp = params.position_drop.window_days
       if (wp === w) {
         const diff = cur.position - prev.position
-        if (diff > params.position_drop.min_diff) {
+        const enough = Math.min(cur.impressions, prev.impressions) >= params.position_drop.min_impressions
+        if (enough && diff > params.position_drop.min_diff) {
           out.push({
             hostname, type: 'position_drop', severity: 'high',
             message: `Vị trí trung bình từ ${prev.position.toFixed(1)} → ${cur.position.toFixed(1)} (xấu đi ${diff.toFixed(1)} bậc)`,

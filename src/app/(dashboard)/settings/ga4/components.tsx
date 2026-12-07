@@ -2,6 +2,7 @@
 import { useState, useTransition } from 'react'
 import { toast, withToast } from '@/components/toast'
 import type { SettingsState } from '../actions'
+import { autoDetectGa4 } from '../google/actions'
 import { addGa4Mapping, importGa4Mapping, removeGa4Domain } from './actions'
 
 const input = 'w-full rounded-lg border border-line bg-bg2 px-2.5 py-1.5 text-xs outline-none focus:border-accent'
@@ -16,7 +17,7 @@ const VEA_SAMPLE = {
   '561114106': ['dichvuthue.net'], '445226268': ['bookingkoc.com.vn'], '445227817': ['bookingkols.com.vn'],
 }
 
-export function Ga4Mapping({ mapping, domains }: { mapping: Record<string, string[]>; domains: string[] }) {
+export function Ga4Mapping({ mapping, domains, canDetect }: { mapping: Record<string, string[]>; domains: string[]; canDetect: boolean }) {
   const [tab, setTab] = useState<'manual' | 'bulk' | 'auto'>('manual')
   const [pid, setPid] = useState('')
   const [picked, setPicked] = useState<string[]>([])
@@ -83,8 +84,8 @@ export function Ga4Mapping({ mapping, domains }: { mapping: Record<string, strin
         )}
         {tab === 'auto' && (
           <div className="grid gap-2">
-            <p className="text-[11px] text-faint">Lấy danh sách property từ Service Account rồi gán cho domain. Cần kết nối Google trước (đang được làm).</p>
-            <button type="button" disabled className="w-fit cursor-not-allowed rounded-md border border-line bg-bg2 px-4 py-[7px] text-xs font-semibold text-faint">🔍 Lấy danh sách Properties</button>
+            <p className="text-[11px] text-faint">{canDetect ? 'Lấy property từ Service Account và gán theo địa chỉ web stream.' : 'Cần kết nối Google (lưu khóa) trước.'}</p>
+            <button type="button" disabled={pending || !canDetect} className={`${primary} w-fit`} onClick={() => run(autoDetectGa4)}>🔍 Lấy danh sách Properties</button>
           </div>
         )}
       </div>

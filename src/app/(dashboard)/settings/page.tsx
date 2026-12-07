@@ -10,6 +10,9 @@ import { loadDomainRows } from '@/lib/views'
 import { DomainManager, type DomainItem } from './domains/components'
 import { AlertEmailForm, ThresholdForm } from './forms'
 import { Ga4Mapping } from './ga4/components'
+import { GoogleConnect } from './google/components'
+import { loadMode, loadServiceAccount } from '@/lib/google/store'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 
 const input = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-muted'
@@ -35,22 +38,6 @@ function Card({ title, sub, badge, accent, children }: { title: string; sub?: st
   )
 }
 
-function Source({ mark, color, name, field, note, actions }: { mark: string; color: string; name: string; field: string; note: string; actions: string[] }) {
-  return (
-    <div>
-      <div className="mb-2.5 flex items-center gap-2">
-        <span className="grid h-[22px] w-[22px] place-items-center rounded text-[10px] font-bold text-white" style={{ background: color }}>{mark}</span>
-        <span className="text-xs font-bold">{name}</span>
-        <Badge>Chưa kết nối</Badge>
-      </div>
-      <label className={fieldLabel}>{field}</label>
-      <textarea disabled rows={3} className={`${input} cursor-not-allowed font-mono`} placeholder='{"type":"service_account","project_id":"...","private_key":"...","client_email":"...@....iam.gserviceaccount.com"}' />
-      <p className="mb-2.5 mt-1.5 text-[11px] text-faint">⚠ {note}</p>
-      <div className="flex flex-wrap gap-2">{actions.map(a => <button key={a} type="button" disabled className={off}>{a}</button>)}</div>
-    </div>
-  )
-}
-
 export default async function SettingsPage() {
   const me = supabaseConfigured() ? await getSessionProfile() : null
   const isAdmin = me?.role === 'admin'
@@ -60,6 +47,8 @@ export default async function SettingsPage() {
   let ruleRows: AlertRuleRow[] = []
   let email: EmailSetting = { enabled: false, recipients: [] }
   const mapping: Record<string, string[]> = {}
+  let googleEmail: string | null = null
+  let live = false
   const allDomains = await (await getRepo()).listDomains()
   if (isAdmin) {
     const sb = await createClient()
@@ -74,6 +63,9 @@ export default async function SettingsPage() {
     groups = (g.data ?? []) as { id: string; name: string }[]
     ruleRows = (r.data ?? []) as AlertRuleRow[]
     email = await loadEmailSetting(sb)
+    // Chỉ lấy email của service account để hiển thị; khóa không rời máy chủ. Chưa áp migration thì coi như chưa kết nối.
+    googleEmail = await loadServiceAccount(createAdminClient()).then(a => a?.client_email ?? null).catch(() => null)
+    live = (await loadMode(sb)) === 'live'
     const links = await sb.from('ga4_property_domains').select('ga4_properties(property_id), domains(hostname)')
     if (links.error) throw new Error(links.error.message)
     for (const l of links.data ?? []) {
@@ -104,17 +96,13 @@ export default async function SettingsPage() {
     <div className="grid max-w-[620px] gap-3.5">
       <h1 className="sr-only">Settings</h1>
 
-      <Card title="🔑 API Keys - Kết nối dữ liệu thật" sub="GSC API + Google Analytics 4 · Khóa sẽ được lưu mã hóa trên máy chủ, không lưu ở trình duyệt" badge={<Badge>Chưa kết nối</Badge>} accent="border-accent/35">
-        <p className="mb-3.5 rounded-lg border border-warn/30 bg-warn/10 px-3 py-2 text-[11px] text-warn">
-          Phần kết nối đang được làm: các ô khóa API đang tắt, bạn chưa cần dán khóa vào đâu. Gán property GA4 cho domain bên dưới dùng được.
-        </p>
-        <Source mark="G" color="#4285f4" name="Google Search Console API" field="Service Account JSON (dán toàn bộ nội dung file .json)"
-          note='Sau khi tạo Service Account, thêm email của nó vào GSC property với quyền "Restricted" hoặc "Full".' actions={['Kết nối GSC →', 'Test query', 'Xóa key']} />
-        <div className="mt-[18px] border-t border-line pt-[18px]">
-          <Source mark="G4" color="#e37400" name="Google Analytics 4" field="Service Account JSON Key (dùng chung cho tất cả properties)"
-            note="Thêm email Service Account vào từng property GA4 với quyền Viewer." actions={['Lưu GA4 →', 'Test kết nối', 'Xóa tất cả']} />
-          {isAdmin && <Ga4Mapping mapping={mapping} domains={allDomains.map(d => d.hostname)} />}
-        </div>
+      <Card title="🔑 API Keys - Kết nối dữ liệu thật" sub="GSC API + Google Analytics 4 · Khóa được lưu mã hóa trên máy chủ, không lưu ở trình duyệt" badge={<Badge>{live ? 'Số thật' : 'Số mô phỏng'}</Badge>} accent="border-accent/35">
+        {isAdmin ? (
+          <>
+            <GoogleConnect email={googleEmail} live={live} />
+            <Ga4Mapping mapping={mapping} domains={allDomains.map(d => d.hostname)} canDetect={!!googleEmail} />
+          </>
+        ) : <p className="text-xs text-muted">Chỉ quản trị viên được cấu hình kết nối.</p>}
       </Card>
 
       <Card title="Keyword Planner API" sub="Research từ khóa: volume, CPC, độ khó" badge={<Badge>Chưa làm</Badge>}>

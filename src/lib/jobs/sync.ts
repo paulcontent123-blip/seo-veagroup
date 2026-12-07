@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, iso, lastDataDate } from '../dates'
+import { buildLiveProvider, loadMode } from '../google/store'
 import { MOCK_DAYS } from '../mock/generator'
 import { resolveProvider, type ProviderEnv } from '../providers'
+import type { DataProvider } from '../providers/types'
 import type { GscDay, UptimeCheck } from '../types'
 import { applyAlerts, loadAlertConfig, SYNC_ALERT_SCOPE, type AlertCounts, type DomainRef } from './alerts-io'
 import { missingRange } from './plan-range'
@@ -39,9 +41,17 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
   const startedMs = Date.now()
   const today = iso(now)
   const dataEnd = lastDataDate(today)
-  const resolved = resolveProvider(env, dataEnd)
-  if (!resolved.ok) return { kind: 'rejected', status: resolved.status, reason: resolved.reason }
-  const provider = resolved.provider
+  // Cài đặt trong Settings thắng biến môi trường: đã chuyển sang số thật thì luôn dùng Google.
+  let provider: DataProvider
+  if ((await loadMode(sb)) === 'live') {
+    try { provider = await buildLiveProvider(sb) } catch (e) {
+      return { kind: 'rejected', status: 501, reason: e instanceof Error ? e.message : 'Không kết nối được Google' }
+    }
+  } else {
+    const resolved = resolveProvider(env, dataEnd)
+    if (!resolved.ok) return { kind: 'rejected', status: resolved.status, reason: resolved.reason }
+    provider = resolved.provider
+  }
   const providerLabel = provider.kind
 
   // Khóa: dòng running quá hạn bị coi là treo; còn trong hạn thì từ chối chạy chồng.
@@ -82,32 +92,41 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
         const { data: last, error: lastErr } = await sb.from('gsc_daily').select('date')
           .eq('domain_id', d.id).order('date', { ascending: false }).limit(1)
         if (lastErr) throw new Error(`gsc_daily: ${lastErr.message}`)
-        const range = missingRange((last?.[0]?.date as string | undefined) ?? null, dataEnd, MOCK_DAYS)
-        if (range) {
-          const gsc = await provider.fetchGscDaily(d.hostname, range.from, range.to)
-          if (gsc.length) {
-            const queryFrom = addDays(dataEnd, -(QUERY_DAYS - 1))
-            const queries = range.to < queryFrom ? []
-              : await provider.fetchGscQueries(d.hostname, range.from > queryFrom ? range.from : queryFrom, range.to, queriesPerDay)
-            const ga4 = await provider.fetchGa4Daily(d.hostname, range.from, range.to)
-            // gsc_daily ghi CUỐI CÙNG: ngày cuối của nó quyết định khoảng thiếu lần sau,
-            // nên chỉ tiến lên khi queries và ga4 của các ngày đó đã ghi xong.
-            await upsertBatches(sb, 'gsc_queries', queries.map(r => ({
-              domain_id: d.id, date: r.date, query: r.query, clicks: r.clicks, impressions: r.impressions,
-              ctr: r.ctr, position: r.position, source: gscSource,
-            })), 'domain_id,date,query')
-            await upsertBatches(sb, 'ga4_daily', ga4.map(r => ({
-              domain_id: d.id, date: r.date, property_id: propertyOf.get(d.id) ?? null, sessions: r.sessions,
-              total_users: r.totalUsers, new_users: r.newUsers, engaged_sessions: r.engagedSessions,
-              engagement_rate: r.engagementRate, avg_session_duration: r.avgSessionDuration, source: ga4Source,
-            })), 'domain_id,date')
-            await upsertBatches(sb, 'gsc_daily', gsc.map(r => ({
-              domain_id: d.id, date: r.date, clicks: r.clicks, impressions: r.impressions,
-              ctr: r.ctr, position: r.position, source: gscSource,
-            })), 'domain_id,date')
-            rows += gsc.length + queries.length + ga4.length
-          }
+        // Số thật: Google còn hiệu chỉnh vài ngày gần nhất nên lấy lại 3 ngày cuối.
+        const overlap = provider.kind === 'live' ? 3 : 0
+        const rangeFrom = (lastDate: string | null) =>
+          missingRange(lastDate && overlap ? addDays(lastDate, -overlap) : lastDate, dataEnd, MOCK_DAYS)
+        const lastGsc = (last?.[0]?.date as string | undefined) ?? null
+        let ga4Range = rangeFrom(lastGsc)
+        if (provider.kind === 'live') {
+          // GA4 có thể có số dù Search Console chưa cấp quyền, nên tính khoảng thiếu riêng.
+          const { data: g4, error: g4Err } = await sb.from('ga4_daily').select('date').eq('domain_id', d.id).order('date', { ascending: false }).limit(1)
+          if (g4Err) throw new Error(`ga4_daily: ${g4Err.message}`)
+          ga4Range = rangeFrom((g4?.[0]?.date as string | undefined) ?? null)
         }
+
+        const range = rangeFrom(lastGsc)
+        const gsc = range ? await provider.fetchGscDaily(d.hostname, range.from, range.to) : []
+        const queryFrom = addDays(dataEnd, -(QUERY_DAYS - 1))
+        const queries = !range || !gsc.length || range.to < queryFrom ? []
+          : await provider.fetchGscQueries(d.hostname, range.from > queryFrom ? range.from : queryFrom, range.to, queriesPerDay)
+        const ga4 = ga4Range ? await provider.fetchGa4Daily(d.hostname, ga4Range.from, ga4Range.to) : []
+
+        // gsc_daily ghi CUỐI CÙNG: ngày cuối của nó quyết định khoảng thiếu lần sau.
+        await upsertBatches(sb, 'gsc_queries', queries.map(r => ({
+          domain_id: d.id, date: r.date, query: r.query, clicks: r.clicks, impressions: r.impressions,
+          ctr: r.ctr, position: r.position, source: gscSource,
+        })), 'domain_id,date,query')
+        await upsertBatches(sb, 'ga4_daily', ga4.map(r => ({
+          domain_id: d.id, date: r.date, property_id: propertyOf.get(d.id) ?? null, sessions: r.sessions,
+          total_users: r.totalUsers, new_users: r.newUsers, engaged_sessions: r.engagedSessions,
+          engagement_rate: r.engagementRate, avg_session_duration: r.avgSessionDuration, source: ga4Source,
+        })), 'domain_id,date')
+        await upsertBatches(sb, 'gsc_daily', gsc.map(r => ({
+          domain_id: d.id, date: r.date, clicks: r.clicks, impressions: r.impressions,
+          ctr: r.ctr, position: r.position, source: gscSource,
+        })), 'domain_id,date')
+        rows += gsc.length + queries.length + ga4.length
         okCount++
       } catch (e) {
         errors.push({ hostname: d.hostname, error: e instanceof Error ? e.message : String(e) })
