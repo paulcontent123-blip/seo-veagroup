@@ -1,111 +1,195 @@
+// Bố cục theo demo gốc: gợi ý SEO, uptime, phân tích từ khóa theo domain, Keyword Research.
 import Link from 'next/link'
 import { Panel } from '@/components/ui'
 import { addDays } from '@/lib/dates'
-import { fmtNum } from '@/lib/format'
-import { parsePeriod } from '@/lib/period'
 import { TASKS_ENABLED } from '@/lib/features'
+import { fmtNum } from '@/lib/format'
+import { FAST_MS, hourlyBars, MIN_IMPRESSIONS, rankMoves, rankRows, SLOW_MS, speedOf, splitByPage, type RankRow, type Speed } from '@/lib/keywords/view'
+import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
-import { buildSeoActions } from '@/lib/rules/seo-actions'
-import { keywordDiff, type KeywordMove } from '@/lib/tasks/keyword-diff'
+import { buildSeoActions, type SeoActionKey } from '@/lib/rules/seo-actions'
 import { getSessionProfile } from '@/lib/users/session'
-import { loadDomainRows } from '@/lib/views'
+import { loadDomainRows, type DomainRow } from '@/lib/views'
+import { CheckNowButton, DomainSelect, RefreshButton } from './controls'
+
+export const maxDuration = 60
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
-type Move = KeywordMove & { hostname: string }
+const ICON: Record<SeoActionKey, string> = { low_ctr_high_impr: '🎯', page_two: '📈', low_ctr: '✍', deep_position: '🔧', low_clicks: '⚡' }
+const TEXT: Record<Speed, string> = { ok: 'text-ok', warn: 'text-warn', bad: 'text-bad' }
+const BAR: Record<Speed, string> = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }
+
+type Row = RankRow & { name?: string }
+
+function KeywordList({ title, cls, rows, empty }: { title: string; cls: string; rows: Row[]; empty: string }) {
+  return (
+    <div>
+      <div className={`mb-1.5 text-[11px] font-bold ${cls}`}>{title}</div>
+      {rows.length === 0 ? <p className="py-3 text-xs text-faint">{empty}</p> : rows.map(k => (
+        <div key={(k.name ?? '') + k.query} className="flex items-center gap-2.5 border-b border-line/60 py-2 text-xs last:border-0">
+          <div title="Vị trí trung bình" className={`tabular w-9 shrink-0 text-center text-sm font-bold ${k.position <= 5 ? 'text-ok' : k.position <= 15 ? '' : 'text-faint'}`}>{k.position.toFixed(1)}</div>
+          <div className="min-w-0 flex-1">
+            <div className="truncate font-medium" title={k.query}>{k.query}</div>
+            {k.name && <div className="text-[11px] text-faint">{k.name}</div>}
+          </div>
+          <div className={`tabular shrink-0 font-bold ${k.delta === null || Math.abs(k.delta) < 0.05 ? 'text-faint' : k.delta > 0 ? 'text-ok' : 'text-bad'}`}>
+            {k.delta === null ? '–' : `${k.delta > 0 ? '+' : ''}${k.delta.toFixed(1)}`}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}
+
+const Box = ({ label, children }: { label: string; children: React.ReactNode }) => (
+  <div className="rounded-lg bg-bg p-3">
+    <div className="mb-1 text-[11px] text-faint">{label}</div>
+    {children}
+  </div>
+)
+
+function channelStatus(r: DomainRow) {
+  const p = r.cur.position
+  return p <= 10 ? '🟢 Phát triển tốt' : p <= 20 ? '🟡 Cần tối ưu' : '🔴 Cần cải thiện'
+}
 
 export default async function KeywordsPage({ searchParams }: { searchParams: SP }) {
+  const sp = await searchParams
   const repo = await getRepo()
   const end = repo.dataEnd()
-  const filter = one((await searchParams).domain)
   const me = repo.tasksSupported ? await getSessionProfile() : null
-  const canCreate = TASKS_ENABLED && me?.role === 'admin' && me.status === 'active'
+  const isAdmin = me?.role === 'admin' && me.status === 'active'
+  const canCreate = TASKS_ENABLED && isAdmin
 
-  const period = parsePeriod({}, end)
-  const [rows, uptime] = await Promise.all([loadDomainRows(repo, period), repo.uptime(undefined, 30)])
-  const withData = rows.filter(r => r.hasData && (!filter || r.domain.hostname === filter))
+  const [rows, uptime] = await Promise.all([loadDomainRows(repo, parsePeriod({}, end)), repo.uptime(undefined, 30)])
+  const withData = rows.filter(r => r.hasData)
+  const options = withData.map(r => ({ value: r.domain.hostname, label: r.domain.displayName }))
 
+  const actFilter = one(sp.act)
   const actions = withData
+    .filter(r => !actFilter || r.domain.hostname === actFilter)
     .flatMap(r => buildSeoActions(r.domain.hostname, r.cur).map(a => ({ ...a, name: r.domain.displayName })))
     .sort((a, b) => (a.priority === b.priority ? 0 : a.priority === 'high' ? -1 : 1))
 
-  // Từ khóa rơi/tăng: 7 ngày gần nhất so với 7 ngày trước, gộp mọi domain đang xem.
-  const diffs = await Promise.all(withData.map(async r => {
-    const q = await repo.gscQueries(r.domain.hostname, addDays(end, -13), end)
-    const d = keywordDiff(q, end, 7, 5)
-    const tag = (m: KeywordMove): Move => ({ ...m, hostname: r.domain.hostname })
-    return { losers: d.losers.map(tag), gainers: d.gainers.map(tag) }
-  }))
-  const losers = diffs.flatMap(d => d.losers).sort((a, b) => a.clicksDelta - b.clicksDelta).slice(0, 8)
-  const gainers = diffs.flatMap(d => d.gainers).sort((a, b) => b.clicksDelta - a.clicksDelta).slice(0, 8)
+  // Uptime: web có số liệu hoặc từng truy cập được trong 30 ngày. Domain chưa deploy không liệt kê.
+  const checksOf = new Map<string, typeof uptime>()
+  for (const u of uptime) {
+    const list = checksOf.get(u.hostname)
+    if (list) list.push(u)
+    else checksOf.set(u.hostname, [u])
+  }
+  const monitored = rows.filter(r => r.hasData || r.sessions !== null || checksOf.get(r.domain.hostname)?.some(u => u.ok))
+  const now = Date.now()
 
-  const lastCheck = new Map(uptime.map(u => [u.hostname, u] as const))   // danh sách đã sắp theo thời gian: dòng cuối thắng
+  const selected = withData.find(r => r.domain.hostname === one(sp.domain))
+  const ranked = await Promise.all((selected ? [selected] : withData).map(async r =>
+    rankRows(await repo.gscQueries(r.domain.hostname, addDays(end, -13), end), end)
+      .map(k => ({ ...k, name: selected ? undefined : r.domain.displayName }))))
+  const keywords = ranked.flat()
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="sr-only">Keywords &amp; Uptime</h1>
-        <form className="ml-auto flex items-center gap-2 text-xs">
-          <select name="domain" defaultValue={filter} className="rounded-lg border border-line bg-bg2 px-2 py-1.5">
-            <option value="">Tất cả domain có dữ liệu</option>
-            {rows.filter(r => r.hasData).map(r => <option key={r.domain.hostname} value={r.domain.hostname}>{r.domain.displayName}</option>)}
-          </select>
-          <button className="rounded-lg border border-line px-3 py-1.5 hover:bg-line/50">Lọc</button>
-        </form>
-      </div>
+      <h1 className="sr-only">Keywords &amp; Uptime</h1>
 
-      <Panel title="Gợi ý hành động SEO" sub={`Tính từ số liệu 28 ngày gần nhất của từng domain.${TASKS_ENABLED ? ' Bấm Tạo việc để giao cho một người.' : ''}`}>
-        {actions.length === 0 ? <p className="p-6 text-center text-sm text-muted">Không có gợi ý nào cho các domain đang xem.</p> : (
-          <ul>
-            {actions.slice(0, 40).map((a, i) => (
-              <li key={i} className="flex flex-wrap items-start gap-3 border-b border-line/60 px-4 py-3 last:border-0">
-                <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${a.priority === 'high' ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>{a.priority === 'high' ? 'Cao' : 'Vừa'}</span>
-                <div className="min-w-0 flex-1 basis-64">
-                  <Link href={`/domains/${a.hostname}`} className="text-sm font-semibold hover:text-accent">{a.name}</Link>
-                  <p className="text-xs text-muted">{a.task}</p>
+      <Panel title="SEO Action Recommendations" sub="Nhiệm vụ ưu tiên, tính từ số Search Console 28 ngày gần nhất"
+        action={<div className="flex flex-wrap items-center gap-2"><DomainSelect param="act" value={actFilter} empty="Tất cả domains" options={options} /><RefreshButton /></div>}>
+        {actions.length === 0 ? <p className="p-5 text-center text-[13px] text-faint">✅ Không có vấn đề SEO ưu tiên nào cho các domain đang xem.</p> : (
+          <ul className="px-4 py-1">
+            {actions.slice(0, 15).map((a, i) => (
+              <li key={i} className="flex items-start gap-2.5 border-b border-line/60 py-2.5 last:border-0">
+                <span className="text-xl leading-none" aria-hidden>{ICON[a.key]}</span>
+                <div className="min-w-0 flex-1">
+                  <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
+                    <Link href={`/domains/${a.hostname}`} className="text-xs font-bold hover:text-accent">{a.name}</Link>
+                    <span className={`rounded-lg px-1.5 py-px text-[10px] font-bold ${a.priority === 'high' ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>{a.priority === 'high' ? 'CAO' : 'TRUNG BÌNH'}</span>
+                  </div>
+                  <div className="text-xs text-muted">{a.task}</div>
                 </div>
-                {canCreate && (
-                  <Link href={`/tasks?new=1&host=${encodeURIComponent(a.hostname)}&action=${a.key}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Tạo việc</Link>
-                )}
+                {canCreate && <Link href={`/tasks?new=1&host=${encodeURIComponent(a.hostname)}&action=${a.key}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Tạo việc</Link>}
               </li>
             ))}
           </ul>
         )}
+        {actions.length > 15 && <p className="px-4 pb-3 text-[11px] text-faint">Đang hiện 15/{actions.length}, chọn domain để xem riêng.</p>}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {([['↓ Từ khóa rơi mạnh nhất', losers, 'text-bad'], ['↑ Từ khóa tăng mạnh nhất', gainers, 'text-ok']] as const).map(([title, list, cls]) => (
-          <Panel key={title} title={title} sub="7 ngày gần nhất so với 7 ngày trước đó (theo clicks)">
-            {list.length === 0 ? <p className="p-4 text-sm text-muted">Không có thay đổi đáng kể.</p> : (
-              <ul>
-                {list.map(m => (
-                  <li key={m.hostname + m.query} className="flex items-baseline gap-2 border-b border-line/60 px-4 py-2 text-[13px] last:border-0">
-                    <div className="min-w-0 flex-1">
-                      <div className="truncate" title={m.query}>{m.query}</div>
-                      <Link href={`/domains/${m.hostname}`} className="text-[11px] text-muted hover:text-accent">{m.hostname}</Link>
-                    </div>
-                    <span className="tabular text-xs text-muted">{fmtNum(m.prevClicks)} → {fmtNum(m.clicks)}</span>
-                    <span className={`tabular w-14 text-right text-xs font-semibold ${cls}`}>{m.clicksDelta > 0 ? '+' : ''}{fmtNum(m.clicksDelta)}</span>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </Panel>
-        ))}
-      </div>
-
-      <Panel title="Uptime" sub="Lần kiểm tra gần nhất của từng domain">
-        <div className="grid gap-2 p-4 sm:grid-cols-2 lg:grid-cols-3">
-          {rows.map(r => {
-            const u = lastCheck.get(r.domain.hostname)
+      <Panel title="Kiểm tra Uptime · Tốc độ Server" sub={`Trạng thái 24 giờ · ${monitored.length}/${rows.length} domain đang hoạt động`}
+        action={isAdmin ? <CheckNowButton /> : undefined}>
+        <div className="grid gap-3 p-4 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
+          {monitored.map(r => {
+            const checks = checksOf.get(r.domain.hostname) ?? []
+            const last = checks.at(-1)
+            const bars = hourlyBars(checks, now)
+            const speed = last ? speedOf(last.ok, last.responseMs) : null
             return (
-              <Link key={r.domain.hostname} href={`/domains/${r.domain.hostname}`} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-xs hover:bg-line/40">
-                <span className={`h-2 w-2 shrink-0 rounded-full ${!u ? 'bg-line' : u.ok ? 'bg-ok' : 'bg-bad'}`} />
-                <span className="min-w-0 flex-1 truncate">{r.domain.hostname}</span>
-                <span className="tabular text-muted">{!u ? 'chưa đo' : u.ok ? `${fmtNum(u.responseMs ?? 0)} ms` : u.statusCode ?? 'lỗi'}</span>
-              </Link>
+              <div key={r.domain.hostname} className="rounded-lg border border-line bg-card p-3.5">
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <Link href={`/domains/${r.domain.hostname}`} className="min-w-0 hover:text-accent">
+                    <div className="truncate text-[13px] font-semibold">{r.domain.displayName}</div>
+                    <div className="truncate text-[11px] text-faint">{r.domain.hostname}</div>
+                  </Link>
+                  <div className={`tabular shrink-0 text-[15px] font-bold ${speed ? TEXT[speed] : 'text-faint'}`}>
+                    {!last ? 'chưa đo' : !last.ok ? '✗ DOWN' : `${speed === 'ok' ? '✓' : speed === 'warn' ? '⚡' : '⚠'} ${fmtNum(last.responseMs ?? 0)}ms`}
+                  </div>
+                </div>
+                <div className="mb-1.5 flex gap-0.5">
+                  {bars.map((b, i) => (
+                    <div key={i} className={`h-6 flex-1 rounded-sm ${b.speed ? BAR[b.speed] : 'bg-line opacity-60'}`}
+                      title={b.speed ? `${23 - i} giờ trước: ${b.checks} lần đo${b.avgMs !== null ? `, TB ${b.avgMs}ms` : ', lỗi'}` : `${23 - i} giờ trước: không đo`} />
+                  ))}
+                </div>
+                <div className="flex justify-between text-[11px] text-faint"><span>24h trước</span><span>{bars.filter(b => b.speed).length}/24 giờ có đo</span><span>Bây giờ</span></div>
+              </div>
             )
           })}
+        </div>
+        <p className="mx-4 mb-4 rounded-lg bg-bg px-3 py-2.5 text-[11px] text-faint">
+          <b>Hướng dẫn đọc:</b> ✓ dưới {FAST_MS}ms = tốt · ⚡ {FAST_MS}–{SLOW_MS}ms = trung bình · ⚠ trên {SLOW_MS}ms = máy chủ chậm, cần CDN/caching · ✗ DOWN = lỗi server/DNS, liên hệ hosting. Ô xám là giờ không có lần đo (chưa đặt lịch đo tự động).
+        </p>
+      </Panel>
+
+      <Panel title="Phân tích Keyword theo Domain" sub="Tăng hạng · Giảm hạng · Trạng thái kênh"
+        action={<DomainSelect param="domain" value={selected?.domain.hostname ?? ''} empty="-- Chọn domain --" options={options} />}>
+        <div className="p-4">
+          {selected ? (
+            <>
+              <div className="mb-3 grid gap-3 sm:grid-cols-2">
+                <Box label="Trạng thái kênh (theo vị trí trung bình)">
+                  <div className="text-[13px] font-semibold">{channelStatus(selected)}</div>
+                  <Link href={`/domains/${selected.domain.hostname}`} className="text-[11px] text-accent hover:underline">Xem chi tiết domain →</Link>
+                </Box>
+                <Box label="Chỉ số 28 ngày">
+                  <div className="tabular text-xs">Clicks: <b>{fmtNum(selected.cur.clicks)}</b> · CTR: <b>{(selected.cur.ctr * 100).toFixed(1)}%</b> · Pos: <b>{selected.cur.position.toFixed(1)}</b></div>
+                  <div className="tabular mt-0.5 text-[11px] text-faint">Impressions: <b>{fmtNum(selected.cur.impressions)}</b></div>
+                </Box>
+              </div>
+              <div className="grid gap-3 md:grid-cols-2">
+                <KeywordList title="↑ Keyword vị trí tốt (top 10)" cls="text-ok" rows={splitByPage(keywords).top} empty="Không có keyword đủ lượt hiển thị trong top 10." />
+                <KeywordList title="↓ Keyword cần tối ưu (vị trí trên 10)" cls="text-bad" rows={splitByPage(keywords).beyond} empty="Không có keyword đủ lượt hiển thị ngoài top 10." />
+              </div>
+            </>
+          ) : (
+            <div className="grid gap-3 md:grid-cols-2">
+              <KeywordList title="↑ Keyword tăng hạng (toàn hệ thống)" cls="text-ok" rows={rankMoves(keywords).up} empty="Chưa có keyword tăng hạng đáng kể." />
+              <KeywordList title="↓ Keyword giảm hạng (toàn hệ thống)" cls="text-bad" rows={rankMoves(keywords).down} empty="Chưa có keyword giảm hạng đáng kể." />
+            </div>
+          )}
+          <p className="mt-2.5 text-center text-[11px] text-faint">
+            Số bên trái là vị trí trung bình 7 ngày; số bên phải là số bậc thay đổi so với 7 ngày trước. Chỉ tính keyword có từ {MIN_IMPRESSIONS} lượt hiển thị mỗi kỳ.
+          </p>
+        </div>
+      </Panel>
+
+      <Panel title="🔍 Keyword Research (keywordplanner.vn)" sub="Volume · CPC · Độ khó · Gợi ý từ khóa tiếng Việt"
+        action={<span className="rounded-lg bg-bg px-2 py-0.5 text-[10px] text-faint">Chưa làm</span>}>
+        <div className="p-4">
+          <div className="mb-2 flex flex-wrap gap-2">
+            <input disabled aria-label="Từ khóa" placeholder="Nhập từ khóa hoặc danh sách từ khóa" className="min-w-[200px] flex-1 cursor-not-allowed rounded-lg border border-line bg-bg px-3 py-2 text-[13px]" />
+            <select disabled aria-label="Kiểu tra cứu" className="cursor-not-allowed rounded-lg border border-line bg-bg px-2.5 py-2 text-xs text-faint"><option>💡 Keyword Ideas</option></select>
+            <button type="button" disabled className="cursor-not-allowed rounded-lg border border-line px-4 py-2 text-xs font-semibold text-faint">Tìm kiếm →</button>
+          </div>
+          <p className="text-xs text-faint">Chức năng này chưa làm: cần gói KeywordPlanner có API.</p>
         </div>
       </Panel>
     </>
