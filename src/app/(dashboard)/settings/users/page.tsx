@@ -24,7 +24,7 @@ export default async function UsersPage() {
 
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-bold">Người dùng</h1>
+      <h1 className="sr-only">Người dùng</h1>
       <Panel title={`Thành viên (${members.length})`} sub={`${activeAdmins} quản trị viên đang hoạt động`}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm">

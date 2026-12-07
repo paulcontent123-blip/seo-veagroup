@@ -7,7 +7,7 @@ export default async function Page() {
   const me = supabaseConfigured() ? await getSessionProfile() : null
   return (
     <div className="space-y-4">
-      <h1 className="text-lg font-bold">Settings</h1>
+      <h1 className="sr-only">Settings</h1>
       <Panel title="Người dùng" sub="Tạo tài khoản, cấp quyền, đặt lại mật khẩu (chỉ quản trị viên)">
         <div className="p-4 text-sm">
           {me?.role === 'admin'

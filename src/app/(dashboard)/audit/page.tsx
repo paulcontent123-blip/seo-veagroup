@@ -32,7 +32,7 @@ export default async function AuditPage() {
   return (
     <>
       <div>
-        <h1 className="text-xl font-bold">SEO Audit</h1>
+        <h1 className="sr-only">SEO Audit</h1>
         <p className="text-xs text-muted">Quét HTML thật của các website (tối đa 20 trang mỗi web) và chỉ ra lỗi on-page. Phần này là dữ liệu thật, không phải mô phỏng.</p>
       </div>
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">

@@ -41,7 +41,7 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
 
   return (
     <>
-      <h1 className="text-xl font-bold">Alerts</h1>
+      <h1 className="sr-only">Alerts</h1>
       {TASKS_ENABLED && <div className="flex flex-wrap gap-2 border-b border-line text-sm">
         {TABS.map(([v, l]) => (
           <Link key={v} href={href({ status: v })}

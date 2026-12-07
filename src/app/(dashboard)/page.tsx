@@ -38,7 +38,7 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Overview</h1>
+        <h1 className="sr-only">Overview</h1>
         <PeriodPicker base="/" range={period.range} from={period.from} to={period.to} />
       </div>
 

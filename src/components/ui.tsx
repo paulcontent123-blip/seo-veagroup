@@ -24,7 +24,7 @@ export function Kpi({ label, value, delta, invert }: { label: string; value: str
   const good = delta == null ? null : invert ? delta < 0 : delta > 0
   return (
     <div className="rounded-xl border border-line bg-card p-4">
-      <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{label}</div>
+      <div className="text-[10px] font-bold uppercase tracking-[.06em] text-faint">{label}</div>
       <div className="tabular mt-1 text-2xl font-bold">{value}</div>
       {delta !== undefined && (
         <div className={`tabular mt-0.5 text-xs ${good === null ? 'text-muted' : good ? 'text-ok' : 'text-bad'}`}>
@@ -41,11 +41,11 @@ const SEV: Record<Severity, { label: string; cls: string }> = {
   medium: { label: 'Medium', cls: 'bg-accent/15 text-accent' },
 }
 export const SeverityBadge = ({ s }: { s: Severity }) => (
-  <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SEV[s].cls}`}>{SEV[s].label}</span>
+  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${SEV[s].cls}`}>{SEV[s].label}</span>
 )
 
 export const DeployBadge = ({ on }: { on: boolean }) => (
-  <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-ok/15 text-ok' : 'bg-line text-muted'}`}>
+  <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${on ? 'bg-ok/15 text-ok' : 'bg-line text-muted'}`}>
     {on ? 'Deployed' : 'Chưa deploy'}
   </span>
 )

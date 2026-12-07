@@ -2,25 +2,52 @@
 
 :root {
   --bg: #f0f2f7; --bg2: #ffffff; --card: #ffffff; --line: #dde0ea;
-  --fg: #111827; --muted: #6b7280;
+  --fg: #111827; --muted: #4b5563; --faint: #9ca3af;
   --accent: #2563eb; --ok: #059669; --bad: #dc2626; --warn: #d97706;
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme=light]) {
     --bg: #0f1117; --bg2: #171a23; --card: #1e2130; --line: #2a2f42;
-    --fg: #e8eaf0; --muted: #9ba3b8;
+    --fg: #e8eaf0; --muted: #9ba3b8; --faint: #6b7494;
     --accent: #4f8ef7; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
     color-scheme: dark;
   }
 }
+:root[data-theme=dark] {
+    --bg: #0f1117; --bg2: #171a23; --card: #1e2130; --line: #2a2f42;
+    --fg: #e8eaf0; --muted: #9ba3b8; --faint: #6b7494;
+    --accent: #4f8ef7; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+    color-scheme: dark;
+}
 
 @theme inline {
   --color-bg: var(--bg); --color-bg2: var(--bg2); --color-card: var(--card); --color-line: var(--line);
-  --color-fg: var(--fg); --color-muted: var(--muted);
+  --color-fg: var(--fg); --color-muted: var(--muted); --color-faint: var(--faint);
   --color-accent: var(--accent); --color-ok: var(--ok); --color-bad: var(--bad); --color-warn: var(--warn);
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 
 body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); font-size: 14px; }
 .tabular { font-variant-numeric: tabular-nums; }
+
+/*
+ * Kiểu chữ theo demo gốc (legacy/vea-seo-final.html). Viết ngoài @layer nên được ưu tiên hơn lớp tiện ích
+ * của Tailwind, nhờ vậy áp dụng đồng loạt cho mọi trang.
+ */
+main h1 { font-size: 14px; line-height: 1.4; font-weight: 700; }
+main h2 { font-size: 13px; line-height: 1.4; font-weight: 700; }
+main header p { font-size: 11px; color: var(--faint); }
+
+main table th {
+  font-size: 11px; font-weight: 700; color: var(--faint);
+  text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
+  padding-top: 9px; padding-bottom: 9px;
+}
+main table td { font-size: 12px; padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
+/* Cột số trong bảng dùng phông đơn cách như demo */
+main table td.text-right { font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+/* Nút và thẻ lọc */
+main button, main a.rounded-lg { font-size: 12px; font-weight: 600; }
+

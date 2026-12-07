@@ -34,7 +34,7 @@ export default async function TasksPage({ searchParams }: { searchParams: SP }) 
   if (!repo.tasksSupported) {
     return (
       <>
-        <h1 className="text-xl font-bold">Việc cần làm</h1>
+        <h1 className="sr-only">Việc cần làm</h1>
         <p className="rounded-xl border border-dashed border-line p-8 text-center text-sm text-muted">
           Tính năng này lưu dữ liệu trong Supabase. Chế độ dev không có Supabase nên chưa dùng được.
         </p>
@@ -133,7 +133,7 @@ Cách sửa: ${HOW_TO[code]}` : ''}`,
       {/* Khi khung bên phải mở, chừa lề để không che các cột bên phải của bảng (khung rộng 28rem). */}
       <div className={`space-y-4 ${drawer ? 'lg:pr-[29rem]' : ''}`}>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Việc cần làm</h1>
+        <h1 className="sr-only">Việc cần làm</h1>
         {isAdmin && <Link href="/tasks?new=1" className="rounded-lg bg-accent px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90">+ Tạo việc</Link>}
       </div>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 text-sm">

@@ -44,8 +44,8 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">Keywords &amp; Uptime</h1>
-        <form className="flex items-center gap-2 text-xs">
+        <h1 className="sr-only">Keywords &amp; Uptime</h1>
+        <form className="ml-auto flex items-center gap-2 text-xs">
           <select name="domain" defaultValue={filter} className="rounded-lg border border-line bg-bg2 px-2 py-1.5">
             <option value="">Tất cả domain có dữ liệu</option>
             {rows.filter(r => r.hasData).map(r => <option key={r.domain.hostname} value={r.domain.hostname}>{r.domain.displayName}</option>)}

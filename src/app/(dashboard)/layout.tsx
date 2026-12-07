@@ -1,4 +1,5 @@
 import { Sidebar } from '@/components/Sidebar'
+import { Topbar } from '@/components/Topbar'
 import { SourceBanner } from '@/components/ui'
 import { fmtDate } from '@/lib/format'
 import { TASKS_ENABLED } from '@/lib/features'
@@ -8,6 +9,7 @@ import { supabaseConfigured } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 
 export const dynamic = 'force-dynamic'
+export const maxDuration = 60   // nút Sync chạy đồng bộ + kiểm tra uptime
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   let user = 'Chế độ dev (chưa cấu hình đăng nhập)'
@@ -34,6 +36,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
     <div className="flex min-h-screen">
       <Sidebar criticalCount={critical} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
       <div className="min-w-0 flex-1">
+        <Topbar canSync={authed && isAdmin} />
         <SourceBanner kind={kind} />
         <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
           {children}

@@ -9,8 +9,12 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="vi">
-      <body className="antialiased">{children}</body>
+    <html lang="vi" suppressHydrationWarning>
+      <body className="antialiased">
+        {/* Áp giao diện đã chọn trước khi vẽ để không bị chớp. Chuỗi cố định, không chứa dữ liệu ngoài. */}
+        <script dangerouslySetInnerHTML={{ __html: "try{var t=localStorage.getItem('theme');if(t==='dark'||t==='light')document.documentElement.dataset.theme=t}catch(e){}" }} />
+        {children}
+      </body>
     </html>
   )
 }
