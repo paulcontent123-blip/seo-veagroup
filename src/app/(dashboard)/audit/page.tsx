@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { Panel } from '@/components/ui'
+import { DEMO_SITE_LISTED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { countBySeverity, findIssues } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
@@ -44,7 +45,10 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
   const [me, domains, scans, audit] = await Promise.all([getSessionProfile(), repo.listDomains(), loadLatestScans(sb), loadAudit(sb)])
   const isAdmin = me?.role === 'admin'
 
-  const sites = [{ site: DEMO_SITE, name: 'Site mẫu (thử Áp dụng / Hoàn tác)' }, ...domains.map(d => ({ site: d.hostname, name: d.displayName }))]
+  const sites = [
+    ...(DEMO_SITE_LISTED ? [{ site: DEMO_SITE, name: 'Site mẫu (thử Áp dụng / Hoàn tác)' }] : []),
+    ...domains.map(d => ({ site: d.hostname, name: d.displayName })),
+  ]
   const rows = sites.map(s => {
     const own = audit.rows.filter(p => p.site === s.site).map(p => p.page)
     return { ...s, scan: scans.get(s.site), pages: own.length, counts: countBySeverity(findIssues(own, audit.siteChecks.get(s.site))) }

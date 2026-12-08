@@ -107,11 +107,8 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
                       {!showForm && suggestion && <p className="mt-0.5 text-xs">Bản nháp đề xuất: <span className="text-ok">{suggestion}</span></p>}
                       {!suggestion && HOW_TO[i.code] && <p className="mt-0.5 text-xs">Cách sửa: <span className="text-muted">{HOW_TO[i.code]}</span></p>}
                     </div>
-                    {isAdmin && !isDemo && (
-                      <div className="flex items-center gap-2">
-                        {TASKS_ENABLED && <Link href={`/tasks?new=1&host=${encodeURIComponent(site)}&issue=${i.code}&path=${encodeURIComponent(i.path)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Tạo việc</Link>}
-                        {i.field && <button disabled title="Cần cài module đọc nội dung từ CRM vào web này (bước thí điểm)" className="rounded-lg border border-line px-2.5 py-1 text-xs opacity-40">Áp dụng</button>}
-                      </div>
+                    {TASKS_ENABLED && isAdmin && !isDemo && (
+                      <Link href={`/tasks?new=1&host=${encodeURIComponent(site)}&issue=${i.code}&path=${encodeURIComponent(i.path)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Tạo việc</Link>
                     )}
                   </div>
                   {showForm && <ApplyForm key={`${key}|${i.current}`} path={i.path} field={i.field!} suggestion={suggestion!} original={i.field === 'title' ? page.title : page.description} />}
@@ -125,7 +122,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       <p className="text-xs text-muted">
         Bản đề xuất là nháp ghép từ nội dung của chính trang, cần người đọc lại. Ngưỡng độ dài là quy ước phổ biến, không phải quy định của Google.
         Công cụ đọc HTML máy chủ trả về, nội dung chỉ hiện bằng JavaScript sẽ không được tính.
-        {!isDemo && ' Nút Áp dụng bị tắt vì web này chưa cài module đọc nội dung từ CRM.'}
+        {!isDemo && ' Web này cần sửa trực tiếp trong mã nguồn của web, sau đó bấm Quét lại.'}
       </p>
     </>
   )
