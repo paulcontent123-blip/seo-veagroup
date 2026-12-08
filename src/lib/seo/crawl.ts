@@ -206,6 +206,11 @@ export async function crawlSite(
 
   // 3. sitemap
   const found = new Set<string>()
+  // Địa chỉ thuộc tên miền khác không quét được, nhưng phải ghi lại chứ không lặng lẽ bỏ qua.
+  const isForeign = (value: string) => {
+    try { return stripWww(new URL(value, homeRes.finalUrl).hostname) !== stripWww(homeRes.finalUrl.hostname) } catch { return false }
+  }
+  const foreignLocs = new Set<string>()
   const queue = [...robots.sitemaps, new URL(root.replace(/\/?$/, '/') + 'sitemap.xml', homeRes.finalUrl).href]
   const seen = new Set<string>()
   while (queue.length && seen.size < 5 && found.size < maxPages * 3 && now() < deadline) {
@@ -216,6 +221,7 @@ export async function crawlSite(
       const r = await safeGet(new URL(sm), target, fetchImpl)
       if (r.status !== 200) continue
       const { pages, children } = parseSitemap(r.body)
+      for (const u of [...pages, ...children]) if (isForeign(u)) foreignLocs.add(u)
       for (const p of pages) { const n = normalize(p, homeRes.finalUrl, target); if (n) found.add(n) }
       queue.push(...children)
     } catch { /* sitemap lỗi: bỏ qua, còn cách khác */ }
@@ -224,7 +230,7 @@ export async function crawlSite(
 
   // 4. Không có sitemap: lấy liên kết nội bộ trên trang chủ.
   if (!usedSitemap) {
-    notes.push('Không tìm thấy sitemap, quét theo liên kết trên trang chủ')
+    notes.push(`${foreignLocs.size ? 'Sitemap chỉ chứa địa chỉ của tên miền khác' : 'Không tìm thấy sitemap'}, quét theo liên kết trên trang chủ`)
     const $ = cheerio.load(homeRes.body)
     $('a[href]').each((_, el) => { const n = normalize($(el).attr('href')!, homeRes.finalUrl, target); if (n) found.add(n) })
   }
@@ -277,6 +283,10 @@ export async function crawlSite(
   const site: SiteChecks = {
     origin: homeRes.finalUrl.origin, robots: fact,
     certs: present(await certs), http: present(await http), badCanonicals: present(checked),
+    foreign: {
+      robots: robots.sitemaps.filter(isForeign).slice(0, 3).map(s => s.slice(0, 300)),
+      sitemap: [...foreignLocs].slice(0, 3).map(s => s.slice(0, 300)), sitemapCount: foreignLocs.size,
+    },
     missingStatus: await missing, otherHost: await otherHost,
   }
   return { pages, usedSitemap, notes: notes.slice(0, 10), site }

@@ -52,6 +52,7 @@ const BASE: Omit<RuleInfo, 'criteria'>[] = [
   { code: 'analytics_missing', severity: 'medium', google: false, condition: 'HTML không có mã GA4 hay Tag Manager (không kiểm được GA4 cài bên trong Tag Manager)' },
   { code: 'soft_404', severity: 'medium', google: true, condition: 'Địa chỉ không tồn tại vẫn trả 200' },
   { code: 'host_duplicate', severity: 'medium', google: true, condition: 'Bản www và không www cùng trả 200' },
+  { code: 'sitemap_wrong_host', severity: 'high', google: true, condition: 'Dòng Sitemap: hoặc địa chỉ trong sitemap thuộc tên miền khác (kể cả localhost)' },
 ]
 
 const CRITERIA: Partial<Record<IssueCode, string[]>> = {
@@ -63,7 +64,7 @@ const CRITERIA: Partial<Record<IssueCode, string[]>> = {
   http_redirect: ['HT-002'], sitemap_redirect: ['CI-024', 'CI-017'], canonical_not_self: ['CI-012', 'CI-017'], canonical_not_https: ['CI-014'],
   canonical_multiple: ['CI-013'], robots_meta_multiple: ['CI-010'], snippet_blocked: ['AI-002'], viewport_missing: ['HT-008'],
   mixed_content: ['HT-003'], lang_missing: ['QT-013'], url_format: ['KT-007'], home_schema: ['KT-015'],
-  canonical_pagination: ['CI-039'], canonical_to_home: ['CI-015'], analytics_missing: ['DL-010'], soft_404: ['CI-046'], host_duplicate: ['CI-028'],
+  canonical_pagination: ['CI-039'], canonical_to_home: ['CI-015'], analytics_missing: ['DL-010'], soft_404: ['CI-046'], host_duplicate: ['CI-028'], sitemap_wrong_host: ['CI-004', 'CI-017'],
 }
 
 export const criteriaOf = (code: IssueCode): string[] => CRITERIA[code] ?? []

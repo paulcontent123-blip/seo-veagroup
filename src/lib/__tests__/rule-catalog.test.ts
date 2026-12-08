@@ -26,6 +26,7 @@ describe('bảng quy tắc hiển thị khớp luật đang chạy', () => {
     const found = [
       ...findIssues(pages, {
         ...base, robots, missingStatus: 200, otherHost: { host: 'www.a.com', status: 200 },
+        foreign: { robots: ['http://localhost:3000/sitemap.xml'], sitemap: ['http://localhost:3000/'], sitemapCount: 1 },
         certs: [{ host: 'a.com', error: 'X', daysLeft: 90 }, { host: 'www.a.com', error: null, daysLeft: 10 }],
         http: [{ host: 'a.com', status: 200, location: null, ok: false }],
         badCanonicals: [{ target: 'https://a.com/hong', reason: 'trả mã 404' }],

@@ -32,6 +32,18 @@ describe('http chuyển sang https', () => {
 })
 
 describe('quét kèm kiểm tra cấp website', () => {
+  it('báo sitemap và robots.txt trỏ sang localhost', async () => {
+    const fetchImpl = site({
+      'https://a.com/': () => res(html('')),
+      'https://a.com/robots.txt': () => res('Sitemap: http://localhost:3000/sitemap.xml', 200, { 'content-type': 'text/plain' }),
+      'https://a.com/sitemap.xml': () => res('<urlset><url><loc>http://localhost:3000/</loc></url><url><loc>http://localhost:3000/x</loc></url></urlset>'),
+    })
+    const r = await crawlSite({ base: new URL('https://a.com') }, { fetchImpl, certCheck: async () => null })
+    const found = findIssues(r.pages, r.site).filter(i => i.code === 'sitemap_wrong_host')
+    expect(found.map(i => i.path)).toEqual(['/robots.txt', '/sitemap.xml'])
+    expect(found[1].message).toContain('2 địa chỉ')
+  })
+
   it('bắt canonical trỏ vào 404, URL sitemap chuyển hướng, chứng chỉ sắp hết hạn', async () => {
     const fetchImpl = site({
       'https://a.com/': () => res(html('<link rel="canonical" href="https://a.com/">')),

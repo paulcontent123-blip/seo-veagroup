@@ -17,6 +17,7 @@ export type IssueCode =
   | 'home_schema' | 'robots_blocks' | 'robots_error' | 'robots_invalid' | 'robots_no_sitemap' | 'bingbot_blocked'
   | 'ssl_invalid' | 'ssl_expiring' | 'http_redirect'
   | 'canonical_pagination' | 'canonical_to_home' | 'analytics_missing' | 'soft_404' | 'host_duplicate'
+  | 'sitemap_wrong_host'
 
 export interface Issue {
   code: IssueCode
@@ -47,12 +48,13 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   http_redirect: 'http chưa chuyển đúng sang https',
   canonical_pagination: 'Trang phân trang canonical về trang khác', canonical_to_home: 'Nhiều trang canonical về trang chủ',
   analytics_missing: 'Không thấy mã đo GA4/GTM', soft_404: 'Trang không tồn tại vẫn trả 200', host_duplicate: 'www và không www cùng trả 200',
+  sitemap_wrong_host: 'Sitemap trỏ sang tên miền khác',
 }
 
 /** Lỗi của cả website (hiện một lần), không phải của từng trang. */
 export const SITE_CODES: ReadonlySet<IssueCode> = new Set<IssueCode>([
   'robots_blocks', 'robots_error', 'robots_invalid', 'robots_no_sitemap', 'bingbot_blocked', 'ssl_invalid', 'ssl_expiring', 'http_redirect',
-  'soft_404', 'host_duplicate',
+  'soft_404', 'host_duplicate', 'sitemap_wrong_host',
 ])
 /** Từ bao nhiêu trang con cùng canonical về trang chủ thì coi là gộp hàng loạt. */
 export const HOME_CANONICAL_MIN = 3
@@ -95,6 +97,7 @@ export const HOW_TO: Partial<Record<IssueCode, string>> = {
   analytics_missing: 'Gắn tag GA4 (trực tiếp hoặc qua Tag Manager) cho mọi trang.',
   soft_404: 'Trả mã 404 cho địa chỉ không tồn tại.',
   host_duplicate: 'Chọn một bản làm chính và 301 bản còn lại về đó.',
+  sitemap_wrong_host: 'Đặt đúng địa chỉ web trong cấu hình tạo sitemap và robots.txt (hay gặp: biến môi trường còn là localhost lúc build), rồi build lại.',
 }
 
 const RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
@@ -120,6 +123,13 @@ function siteIssues(site: SiteChecks): Issue[] {
   }
   if (r.blockedGoogle.length) add('robots_blocks', 'high', '/robots.txt', 'Googlebot không được đọc một số trang trong sitemap', r.blockedGoogle.join(', '))
   if (r.blockedBing.length) add('bingbot_blocked', 'high', '/robots.txt', 'Bingbot không được đọc một số trang trong sitemap', r.blockedBing.join(', '))
+
+  if (site.foreign?.robots.length) {
+    add('sitemap_wrong_host', 'high', '/robots.txt', 'Dòng Sitemap: trong robots.txt trỏ sang tên miền khác', site.foreign.robots.join(', '))
+  }
+  if (site.foreign?.sitemapCount) {
+    add('sitemap_wrong_host', 'high', '/sitemap.xml', `Sitemap có ${site.foreign.sitemapCount} địa chỉ thuộc tên miền khác`, site.foreign.sitemap.join(', '))
+  }
 
   for (const c of site.certs) {
     if (c.error || (c.daysLeft !== null && c.daysLeft <= SSL_HIGH_DAYS)) {

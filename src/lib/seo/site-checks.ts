@@ -20,6 +20,8 @@ export interface SiteChecks {
   badCanonicals: BadCanonical[]
   /** Mã trả về khi mở một địa chỉ chắc chắn không tồn tại. */
   missingStatus?: number | null
+  /** Địa chỉ thuộc tên miền khác (thường là localhost) trong robots.txt và trong sitemap. */
+  foreign?: { robots: string[]; sitemap: string[]; sitemapCount: number }
   /** Host còn lại (www hoặc không www) và mã trả về khi KHÔNG đi theo chuyển hướng. */
   otherHost?: { host: string; status: number } | null
 }
