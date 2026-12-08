@@ -16,3 +16,7 @@ export function unreachableIds(checks: Check[]): Set<string> {
 /** Bỏ dòng mô phỏng của domain không truy cập được. Dữ liệu thật (gsc/ga4) luôn được giữ. */
 export const hideMockForUnreachable = <T extends { domain_id: string; source: string }>(rows: T[], unreachable: Set<string>) =>
   rows.filter(r => !(r.source === 'mock' && unreachable.has(r.domain_id)))
+
+/** Chỉ giữ dòng của domain đang hoạt động: domain đã lưu trữ không được cộng vào tổng hay hiện cảnh báo. */
+export const onlyListed = <T extends { domain_id: string }>(rows: T[], listed: ReadonlyMap<string, string>) =>
+  rows.filter(r => listed.has(r.domain_id))

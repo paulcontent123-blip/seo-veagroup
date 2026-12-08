@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { hideMockForUnreachable, unreachableIds } from '../visibility'
+import { hideMockForUnreachable, unreachableIds, onlyListed } from '../visibility'
 
 describe('ẩn số mô phỏng của web không truy cập được', () => {
   const checks = [
@@ -15,5 +15,12 @@ describe('ẩn số mô phỏng của web không truy cập được', () => {
       { domain_id: 'a', source: 'mock' }, { domain_id: 'c', source: 'mock' },
     ]
     expect(hideMockForUnreachable(rows, unreachableIds(checks))).toEqual(rows.slice(1))
+  })
+})
+
+describe('domain đã lưu trữ', () => {
+  it('số liệu và cảnh báo của nó bị loại', () => {
+    const rows = [{ domain_id: 'a' }, { domain_id: 'cu' }]
+    expect(onlyListed(rows, new Map([['a', 'a.com']]))).toEqual([{ domain_id: 'a' }])
   })
 })

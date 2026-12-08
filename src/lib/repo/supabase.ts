@@ -4,7 +4,7 @@ import { iso, lastDataDate } from '../dates'
 import type {
   AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, Severity, TaskFilter, TaskRow, UptimeCheck,
 } from '../types'
-import { hideMockForUnreachable, unreachableIds, type Check } from '../visibility'
+import { hideMockForUnreachable, onlyListed, unreachableIds, type Check } from '../visibility'
 import type { Repo } from './types'
 
 interface DomainDb { id: string; hostname: string; display_name: string; deployed_override: boolean | null; domain_groups: { slug: string; name: string } | null }
@@ -102,7 +102,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
         if (id) q = q.eq('domain_id', id)
         return q
       })
-      return hideMockForUnreachable(rows, await unreachable()).map<GscDay>(r => ({
+      return hideMockForUnreachable(onlyListed(rows, map), await unreachable()).map<GscDay>(r => ({
         hostname: map.get(r.domain_id)!, date: r.date, clicks: r.clicks, impressions: r.impressions,
         ctr: Number(r.ctr), position: Number(r.position),
       }))
@@ -131,7 +131,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
         if (id) q = q.eq('domain_id', id)
         return q
       })
-      return hideMockForUnreachable(rows, await unreachable()).map<Ga4Day>(r => ({
+      return hideMockForUnreachable(onlyListed(rows, map), await unreachable()).map<Ga4Day>(r => ({
         hostname: map.get(r.domain_id)!, date: r.date, sessions: r.sessions, totalUsers: r.total_users,
         newUsers: r.new_users, engagedSessions: r.engaged_sessions,
         engagementRate: Number(r.engagement_rate), avgSessionDuration: Number(r.avg_session_duration),
@@ -149,7 +149,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
         if (id) q = q.eq('domain_id', id)
         return q
       })
-      return rows.map<UptimeCheck>(r => ({
+      return onlyListed(rows, map).map<UptimeCheck>(r => ({
         hostname: map.get(r.domain_id)!, checkedAt: r.checked_at, statusCode: r.status_code,
         ok: r.ok, responseMs: r.response_ms,
       }))
@@ -158,7 +158,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     async alerts(statuses: AlertStatus[] = ['open', 'acked']) {
       const map = await idToHost()
       const { data, error } = await sb.from('alerts').select(ALERT_COLS)
-        .in('status', statuses).order('created_at', { ascending: false }).limit(300)
+        .in('status', statuses).in('domain_id', [...map.keys()]).order('created_at', { ascending: false }).limit(300)
       if (error) throw new Error(error.message)
       return ((data ?? []) as AlertDb[]).map(r => alertRow(r, map))
     },
@@ -168,7 +168,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       const map = await idToHost()
       const { data, error } = await sb.from('alerts').select(ALERT_COLS).eq('id', id).maybeSingle()
       if (error) throw new Error(error.message)
-      return data ? alertRow(data as AlertDb, map) : null
+      return data && map.has((data as AlertDb).domain_id) ? alertRow(data as AlertDb, map) : null
     },
 
     tasksSupported: true,
