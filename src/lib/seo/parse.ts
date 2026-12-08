@@ -10,6 +10,8 @@ export interface PageExtra {
   mixed: number
   /** Có dấu vết GA4 hoặc Google Tag Manager trong HTML. */
   analytics?: boolean
+  /** Số thẻ <a href> trỏ tới trang trong cùng website (không tính #, mailto, javascript). */
+  internalLinks?: number
   finalUrl?: string
   inSitemap?: boolean
 }
@@ -59,6 +61,23 @@ function collectTypes(node: unknown, out: Set<string>, depth = 0): void {
   collectTypes(o['@graph'], out, depth + 1)
 }
 
+const host = (u: URL) => u.hostname.replace(/^www\./, '')
+
+/** Đích của mọi thẻ <a href> dẫn tới một trang web (http/https), đã đổi thành địa chỉ đầy đủ. */
+function linksOf($: cheerio.CheerioAPI, url: string): URL[] {
+  return $('a[href]').toArray().flatMap(el => {
+    const href = ($(el).attr('href') ?? '').trim()
+    if (!href || href.startsWith('#')) return []
+    try { const u = new URL(href, url); return u.protocol.startsWith('http') ? [u] : [] } catch { return [] }
+  })
+}
+
+/** Tên miền ngoài mà trang liên kết tới (dùng để so bản Googlebot thấy với bản người dùng thấy). */
+export function externalHosts(html: string, url: string): string[] {
+  const own = host(new URL(url))
+  return [...new Set(linksOf(cheerio.load(html), url).map(host).filter(h => h !== own))]
+}
+
 export function parsePage(html: string, url: string, status: number, xRobotsTag: string | null = null): PageData {
   const $ = cheerio.load(html)
   $('br').replaceWith(' ')   // <br> ngăn cách chữ: bỏ đi sẽ dính hai từ ("công nhân<br/>gần")
@@ -78,6 +97,7 @@ export function parsePage(html: string, url: string, status: number, xRobotsTag:
     robotsMetaCount: $('meta[name="robots" i]').length,
     viewport: /width\s*=\s*device-width/i.test(meta('meta[name="viewport" i]') ?? ''),
     lang: clean($('html').attr('lang')),
+    internalLinks: linksOf($, url).filter(u => { try { return host(u) === host(new URL(url)) } catch { return false } }).length,
     // Tìm trong toàn bộ HTML: Next.js có thể chỉ để mã đo trong dữ liệu nạp trang, chưa thành thẻ <script>.
     analytics: /googletagmanager\.com|google-analytics\.com|\bG-[A-Z0-9]{8,12}\b|\bGTM-[A-Z0-9]{5,9}\b|\b(gaId|gtmId)\b/.test(html),
     mixed: url.startsWith('https://')

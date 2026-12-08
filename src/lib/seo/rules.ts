@@ -17,7 +17,7 @@ export type IssueCode =
   | 'home_schema' | 'robots_blocks' | 'robots_error' | 'robots_invalid' | 'robots_no_sitemap' | 'bingbot_blocked'
   | 'ssl_invalid' | 'ssl_expiring' | 'http_redirect'
   | 'canonical_pagination' | 'canonical_to_home' | 'analytics_missing' | 'soft_404' | 'host_duplicate'
-  | 'sitemap_wrong_host'
+  | 'sitemap_wrong_host' | 'server_error' | 'no_internal_links' | 'bot_redirect' | 'bot_content'
 
 export interface Issue {
   code: IssueCode
@@ -49,13 +49,17 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   canonical_pagination: 'Trang phân trang canonical về trang khác', canonical_to_home: 'Nhiều trang canonical về trang chủ',
   analytics_missing: 'Không thấy mã đo GA4/GTM', soft_404: 'Trang không tồn tại vẫn trả 200', host_duplicate: 'www và không www cùng trả 200',
   sitemap_wrong_host: 'Sitemap trỏ sang tên miền khác',
+  server_error: 'Máy chủ lỗi 5xx', no_internal_links: 'Không có liên kết nội bộ',
+  bot_redirect: 'Người dùng và Googlebot đến hai địa chỉ khác nhau', bot_content: 'Googlebot thấy nội dung khác người dùng',
 }
 
 /** Lỗi của cả website (hiện một lần), không phải của từng trang. */
 export const SITE_CODES: ReadonlySet<IssueCode> = new Set<IssueCode>([
   'robots_blocks', 'robots_error', 'robots_invalid', 'robots_no_sitemap', 'bingbot_blocked', 'ssl_invalid', 'ssl_expiring', 'http_redirect',
-  'soft_404', 'host_duplicate', 'sitemap_wrong_host',
+  'soft_404', 'host_duplicate', 'sitemap_wrong_host', 'bot_redirect', 'bot_content',
 ])
+/** Chỉ cần chừng này tên miền lạ xuất hiện riêng cho Googlebot là đáng ngờ. */
+export const BOT_ONLY_HOSTS_MIN = 3
 /** Từ bao nhiêu trang con cùng canonical về trang chủ thì coi là gộp hàng loạt. */
 export const HOME_CANONICAL_MIN = 3
 export const SSL_HIGH_DAYS = 7
@@ -98,6 +102,10 @@ export const HOW_TO: Partial<Record<IssueCode, string>> = {
   soft_404: 'Trả mã 404 cho địa chỉ không tồn tại.',
   host_duplicate: 'Chọn một bản làm chính và 301 bản còn lại về đó.',
   sitemap_wrong_host: 'Đặt đúng địa chỉ web trong cấu hình tạo sitemap và robots.txt (hay gặp: biến môi trường còn là localhost lúc build), rồi build lại.',
+  server_error: 'Xem log máy chủ và sửa lỗi; Google gặp 5xx nhiều lần sẽ giảm quét và bỏ trang.',
+  no_internal_links: 'Dùng thẻ <a href="..."> thật cho menu và liên kết, không chỉ nút bấm bằng JavaScript.',
+  bot_redirect: 'Kiểm tra ngay chuyển hướng trên máy chủ và mã lạ: dấu hiệu web bị chèn mã.',
+  bot_content: 'Mở trang bằng công cụ Kiểm tra URL của Search Console và rà mã lạ: dấu hiệu web bị chèn mã.',
 }
 
 const RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
@@ -129,6 +137,18 @@ function siteIssues(site: SiteChecks): Issue[] {
   }
   if (site.foreign?.sitemapCount) {
     add('sitemap_wrong_host', 'high', '/sitemap.xml', `Sitemap có ${site.foreign.sitemapCount} địa chỉ thuộc tên miền khác`, site.foreign.sitemap.join(', '))
+  }
+
+  const d = site.disguise
+  if (d) {
+    const bare = (u: string) => u.replace('://www.', '://').replace(/[?#].*$/, '').replace(/\/+$/, '')
+    if (bare(d.userUrl) !== bare(d.botUrl)) {
+      add('bot_redirect', 'high', '/', `Khách từ Google đến ${d.userUrl}, Googlebot đến ${d.botUrl}`)
+    }
+    if (d.userTitle !== d.botTitle) add('bot_content', 'high', '/', 'Tiêu đề trang chủ khác nhau giữa người dùng và Googlebot', `${d.userTitle ?? '(trống)'} → ${d.botTitle ?? '(trống)'}`)
+    else if (d.botOnlyHosts.length >= BOT_ONLY_HOSTS_MIN) {
+      add('bot_content', 'high', '/', 'Có liên kết ra ngoài chỉ Googlebot nhìn thấy', d.botOnlyHosts.join(', '))
+    }
   }
 
   for (const c of site.certs) {
@@ -179,7 +199,7 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
       out.push({ code, severity, url: p.url, path: p.path, message, current, field })
 
     if (p.error || p.status === null || p.status >= 400) {
-      add('http_error', 'high', p.status && p.status >= 400 ? `Trang trả mã ${p.status}` : `Không đọc được trang: ${p.error}`, p.error ?? String(p.status))
+      add(p.status && p.status >= 500 ? 'server_error' : 'http_error', 'high', p.status && p.status >= 400 ? `Trang trả mã ${p.status}` : `Không đọc được trang: ${p.error}`, p.error ?? String(p.status))
       continue
     }
     if (p.robots && /\bnoindex\b|\bnone\b/i.test(p.robots)) add('noindex', 'high', 'Trang yêu cầu Google không lập chỉ mục', p.robots)
@@ -234,6 +254,7 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
         add('canonical_to_home', 'high', `${toHome} trang đã quét cùng canonical về trang chủ`, p.canonical)
       } else if (!self) add('canonical_not_self', 'medium', 'Canonical trỏ sang trang khác trong website', p.canonical)
     }
+    if (x.internalLinks === 0) add('no_internal_links', 'medium', 'HTML không có thẻ <a href> nào trỏ tới trang trong website')
     if (x.analytics === false) add('analytics_missing', 'medium', 'HTML không có mã GA4 hoặc Google Tag Manager')
     if (x.rawCanonical && url.protocol === 'https:' && !/^https:\/\//i.test(x.rawCanonical)) {
       add('canonical_not_https', 'medium', 'Canonical viết tương đối hoặc dùng http', x.rawCanonical)

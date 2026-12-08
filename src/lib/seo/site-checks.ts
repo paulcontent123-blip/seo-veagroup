@@ -22,6 +22,8 @@ export interface SiteChecks {
   missingStatus?: number | null
   /** Địa chỉ thuộc tên miền khác (thường là localhost) trong robots.txt và trong sitemap. */
   foreign?: { robots: string[]; sitemap: string[]; sitemapCount: number }
+  /** Trang chủ khi vào từ Google bằng trình duyệt, so với khi Googlebot đọc. null: không so được. */
+  disguise?: { userUrl: string; botUrl: string; userTitle: string | null; botTitle: string | null; botOnlyHosts: string[] } | null
   /** Host còn lại (www hoặc không www) và mã trả về khi KHÔNG đi theo chuyển hướng. */
   otherHost?: { host: string; status: number } | null
 }

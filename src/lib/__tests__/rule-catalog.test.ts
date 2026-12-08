@@ -11,7 +11,7 @@ describe('bảng quy tắc hiển thị khớp luật đang chạy', () => {
     const dup = '<title>Ngắn</title><meta name="description" content="x"><meta name="robots" content="noindex"><link rel="canonical" href="https://khac.com/"><h1>a</h1><h1>b</h1><img src="a">'
     const pages = [
       parsePage(dup, 'https://a.com/1', 200), parsePage(dup, 'https://a.com/2', 200),
-      parsePage('<p>x</p>', 'https://a.com/3', 200), emptyPage('https://a.com/4', 404, null),
+      parsePage('<p>x</p>', 'https://a.com/3', 200), emptyPage('https://a.com/4', 404, null), emptyPage('https://a.com/5', 503, null),
     ]
     const level = new Map(RULE_CATALOG.map(r => [r.code, r.severity]))
     // Ví dụ cho các luật của spec 007.
@@ -26,6 +26,7 @@ describe('bảng quy tắc hiển thị khớp luật đang chạy', () => {
     const found = [
       ...findIssues(pages, {
         ...base, robots, missingStatus: 200, otherHost: { host: 'www.a.com', status: 200 },
+        disguise: { userUrl: 'https://a.com/', botUrl: 'https://a.com/spam', userTitle: 'A', botTitle: 'Casino', botOnlyHosts: [] },
         foreign: { robots: ['http://localhost:3000/sitemap.xml'], sitemap: ['http://localhost:3000/'], sitemapCount: 1 },
         certs: [{ host: 'a.com', error: 'X', daysLeft: 90 }, { host: 'www.a.com', error: null, daysLeft: 10 }],
         http: [{ host: 'a.com', status: 200, location: null, ok: false }],

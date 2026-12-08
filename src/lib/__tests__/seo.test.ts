@@ -12,7 +12,7 @@ const good = `<!doctype html><html lang="vi"><head>
 <link rel="canonical" href="/tra-cuu">
 <meta property="og:title" content="x"><meta property="og:image" content="/a.png">
 <script type="application/ld+json">{"@graph":[{"@type":"Organization"},{"@type":["Article","FAQPage"]}]}</script>
-</head><body><h1>Tra cứu mã số thuế</h1><p>Đoạn văn đầu tiên đủ dài để làm nguyên liệu gợi ý mô tả trang này.</p><img src="a" alt=""><img src="b" alt="b"></body></html>`
+</head><body><h1>Tra cứu mã số thuế</h1><a href="/bang-gia">Bảng giá</a><p>Đoạn văn đầu tiên đủ dài để làm nguyên liệu gợi ý mô tả trang này.</p><img src="a" alt=""><img src="b" alt="b"></body></html>`
 
 describe('parsePage', () => {
   it('đọc đúng các trường; canonical tương đối thành tuyệt đối; alt rỗng vẫn tính là có', () => {

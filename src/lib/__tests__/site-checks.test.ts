@@ -32,6 +32,20 @@ describe('http chuyển sang https', () => {
 })
 
 describe('quét kèm kiểm tra cấp website', () => {
+  const view = (forBot: string) => (async (u: URL | string, init?: RequestInit) => {
+    const bot = new Headers(init?.headers).get('user-agent')!.includes('Googlebot')
+    return String(u) === 'https://a.com/' ? res(html(bot ? forBot : '<title>Trang thật</title>')) : res('x', 404)
+  }) as typeof fetch
+  const scan = async (fetchImpl: typeof fetch) => {
+    const r = await crawlSite({ base: new URL('https://a.com') }, { fetchImpl, certCheck: async () => null })
+    return findIssues(r.pages, r.site).map(i => i.code)
+  }
+
+  it('báo khi Googlebot thấy tiêu đề khác; giống nhau thì không', async () => {
+    expect(await scan(view('<title>Casino online</title>'))).toContain('bot_content')
+    expect(await scan(view('<title>Trang thật</title>'))).not.toContain('bot_content')
+  })
+
   it('báo sitemap và robots.txt trỏ sang localhost', async () => {
     const fetchImpl = site({
       'https://a.com/': () => res(html('')),

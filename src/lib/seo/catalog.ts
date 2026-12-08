@@ -1,5 +1,5 @@
 // Mô tả bộ luật quét trang để hiển thị. Mức độ phải khớp với findIssues (có test canh).
-import { DESC_MAX, DESC_MIN, HOME_CANONICAL_MIN, SSL_HIGH_DAYS, SSL_WARN_DAYS, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
+import { DESC_MAX, DESC_MIN, BOT_ONLY_HOSTS_MIN, HOME_CANONICAL_MIN, SSL_HIGH_DAYS, SSL_WARN_DAYS, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
 
 export interface RuleInfo {
   code: IssueCode
@@ -12,7 +12,7 @@ export interface RuleInfo {
 }
 
 const BASE: Omit<RuleInfo, 'criteria'>[] = [
-  { code: 'http_error', severity: 'high', google: true, condition: 'Trang trong sitemap trả mã 400 trở lên hoặc không tải được' },
+  { code: 'http_error', severity: 'high', google: true, condition: 'Trang trong sitemap trả mã 400–499 hoặc không tải được' },
   { code: 'noindex', severity: 'high', google: true, condition: 'Trang có noindex (thẻ meta hoặc header)' },
   { code: 'title_missing', severity: 'high', google: true, condition: 'Không có thẻ <title>' },
   { code: 'title_duplicate', severity: 'high', google: true, condition: 'Tiêu đề giống trang khác (không phân biệt hoa thường)' },
@@ -53,6 +53,10 @@ const BASE: Omit<RuleInfo, 'criteria'>[] = [
   { code: 'soft_404', severity: 'medium', google: true, condition: 'Địa chỉ không tồn tại vẫn trả 200' },
   { code: 'host_duplicate', severity: 'medium', google: true, condition: 'Bản www và không www cùng trả 200' },
   { code: 'sitemap_wrong_host', severity: 'high', google: true, condition: 'Dòng Sitemap: hoặc địa chỉ trong sitemap thuộc tên miền khác (kể cả localhost)' },
+  { code: 'server_error', severity: 'high', google: true, condition: 'Trang trả mã 500 trở lên (tại thời điểm quét)' },
+  { code: 'no_internal_links', severity: 'medium', google: true, condition: 'HTML không có thẻ <a href> nội bộ nào' },
+  { code: 'bot_redirect', severity: 'high', google: true, condition: 'Trang chủ: khách vào từ Google và Googlebot đến hai địa chỉ khác nhau (không bắt được chuyển hướng bằng JavaScript)' },
+  { code: 'bot_content', severity: 'high', google: true, condition: `Trang chủ: tiêu đề khác nhau, hoặc từ ${BOT_ONLY_HOSTS_MIN} tên miền ngoài chỉ Googlebot thấy` },
 ]
 
 const CRITERIA: Partial<Record<IssueCode, string[]>> = {
@@ -65,6 +69,7 @@ const CRITERIA: Partial<Record<IssueCode, string[]>> = {
   canonical_multiple: ['CI-013'], robots_meta_multiple: ['CI-010'], snippet_blocked: ['AI-002'], viewport_missing: ['HT-008'],
   mixed_content: ['HT-003'], lang_missing: ['QT-013'], url_format: ['KT-007'], home_schema: ['KT-015'],
   canonical_pagination: ['CI-039'], canonical_to_home: ['CI-015'], analytics_missing: ['DL-010'], soft_404: ['CI-046'], host_duplicate: ['CI-028'], sitemap_wrong_host: ['CI-004', 'CI-017'],
+  server_error: ['CI-023', 'CI-024', 'CI-017'], no_internal_links: ['KT-002'], bot_redirect: ['CAM-002'], bot_content: ['CAM-001'],
 }
 
 export const criteriaOf = (code: IssueCode): string[] => CRITERIA[code] ?? []

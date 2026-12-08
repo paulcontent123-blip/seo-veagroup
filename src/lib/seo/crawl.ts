@@ -1,6 +1,6 @@
 import * as cheerio from 'cheerio'
 import { mapLimit } from '../jobs/pool'
-import { emptyPage, parsePage, type PageData } from './parse'
+import { emptyPage, externalHosts, parsePage, type PageData } from './parse'
 import { bareAndWww, checkCert, checkHttpRedirect, checkOtherHost, type BadCanonical, type RobotsFact, type SiteChecks } from './site-checks'
 
 export const MAX_PAGES = 20
@@ -53,14 +53,14 @@ async function readCapped(res: Response): Promise<string> {
 }
 
 /** GET có kiểm địa chỉ ở MỌI bước chuyển hướng. Ném lỗi nếu bị chặn hoặc lỗi mạng. */
-export async function safeGet(start: URL, target: Target, fetchImpl: FetchImpl = fetch): Promise<Fetched> {
+export async function safeGet(start: URL, target: Target, fetchImpl: FetchImpl = fetch, extraHeaders: Record<string, string> = {}): Promise<Fetched> {
   let url = start
   const signal = AbortSignal.timeout(PAGE_TIMEOUT_MS)
   for (let hop = 0; hop <= 4; hop++) {
     if (!allowedUrl(url, target)) throw new Error(`địa chỉ không được phép: ${url.protocol}//${url.hostname}`)
     const res = await fetchImpl(url, {
       method: 'GET', redirect: 'manual', signal, cache: 'no-store',
-      headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xml;q=0.9,*/*;q=0.5' },
+      headers: { 'user-agent': USER_AGENT, accept: 'text/html,application/xml;q=0.9,*/*;q=0.5', ...extraHeaders },
     })
     const location = res.headers.get('location')
     if (res.status >= 300 && res.status < 400 && location) {
@@ -159,6 +159,24 @@ function describe(e: unknown): string {
 export interface CrawlResult { pages: PageData[]; usedSitemap: boolean; notes: string[]; site: SiteChecks }
 
 const MAX_CANONICAL_CHECKS = 10
+
+// Chỉ dùng trên website của chính công ty, để phát hiện web bị chèn mã hiện nội dung khác cho Google.
+const AS_VISITOR = { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0 Safari/537.36', referer: 'https://www.google.com/' }
+const AS_GOOGLEBOT = { 'user-agent': 'Mozilla/5.0 (compatible; Googlebot/2.1; +http://www.google.com/bot.html)' }
+
+async function compareViews(url: URL, target: Target, fetchImpl: FetchImpl): Promise<SiteChecks['disguise']> {
+  try {
+    const [user, bot] = await Promise.all([safeGet(url, target, fetchImpl, AS_VISITOR), safeGet(url, target, fetchImpl, AS_GOOGLEBOT)])
+    // Tường lửa thường chặn Googlebot giả: không kết luận. Chuyển hướng ra ngoài website làm safeGet báo lỗi.
+    if (user.status >= 400 || bot.status >= 400) return null
+    const title = (r: Fetched) => parsePage(r.body, r.finalUrl.href, r.status).title
+    const seen = new Set(externalHosts(user.body, user.finalUrl.href))
+    return {
+      userUrl: user.finalUrl.href, botUrl: bot.finalUrl.href, userTitle: title(user), botTitle: title(bot),
+      botOnlyHosts: externalHosts(bot.body, bot.finalUrl.href).filter(h => !seen.has(h)).slice(0, 5),
+    }
+  } catch { return null }
+}
 export const MISSING_PROBE = '/vea-seo-kiem-tra-trang-khong-ton-tai'
 
 /** Quét tối đa `maxPages` trang của một site, trang chủ đứng đầu. Lỗi của từng trang được ghi lại, không ném. */
@@ -196,6 +214,7 @@ export async function crawlSite(
   const otherHost = target.trusted ? Promise.resolve(null) : checkOtherHost(homeRes.finalUrl.hostname, fetchImpl)
   const missing = safeGet(new URL((target.root ?? '').replace(/\/$/, '') + MISSING_PROBE, homeRes.finalUrl), target, fetchImpl)
     .then(r => r.status, () => null)
+  const disguise = target.trusted ? Promise.resolve(null) : compareViews(homeRes.finalUrl, target, fetchImpl)
   const sitemapLines = Promise.all(robots.sitemaps.slice(0, 3).map(async value => {
     const absolute = /^https?:\/\//i.test(value)
     const url = sameSite(value, homeRes.finalUrl, target)
@@ -287,6 +306,7 @@ export async function crawlSite(
       robots: robots.sitemaps.filter(isForeign).slice(0, 3).map(s => s.slice(0, 300)),
       sitemap: [...foreignLocs].slice(0, 3).map(s => s.slice(0, 300)), sitemapCount: foreignLocs.size,
     },
+    disguise: await disguise,
     missingStatus: await missing, otherHost: await otherHost,
   }
   return { pages, usedSitemap, notes: notes.slice(0, 10), site }
