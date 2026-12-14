@@ -59,6 +59,16 @@ export async function ga4Daily(c: GoogleClient, propertyId: string, hostnames: s
   })
 }
 
+/** Các hostname property đang ghi nhận sessions (không lọc), nhiều nhất trước. */
+export async function ga4Hostnames(c: GoogleClient, propertyId: string, startDate: string, endDate: string): Promise<string[]> {
+  const r = await call<{ rows?: { dimensionValues: { value: string }[] }[] }>(
+    c, `${GA_DATA}/properties/${encodeURIComponent(propertyId)}:runReport`, {
+      dateRanges: [{ startDate, endDate }], dimensions: [{ name: 'hostName' }], metrics: [{ name: 'sessions' }],
+      orderBys: [{ metric: { metricName: 'sessions' }, desc: true }], limit: 5,
+    })
+  return (r.rows ?? []).map(row => row.dimensionValues[0].value)
+}
+
 /** Mọi property service account đọc được, kèm hostname của web stream (để tự gán domain). */
 export async function listGa4Properties(c: GoogleClient): Promise<{ propertyId: string; name: string; hostnames: string[] }[]> {
   const props: { propertyId: string; name: string }[] = []

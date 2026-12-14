@@ -3,6 +3,7 @@ import { revalidatePath } from 'next/cache'
 import { addDays, iso, lastDataDate } from '@/lib/dates'
 import { ga4Daily, listGa4Properties, listGscSites } from '@/lib/google/api'
 import { getAccessToken, parseServiceAccount } from '@/lib/google/auth'
+import { checkCoverage, type CoverageRow } from '@/lib/google/coverage'
 import { loadServiceAccount, MODE_KEY } from '@/lib/google/store'
 import { runSync } from '@/lib/jobs/sync'
 import { matchGscSite } from '@/lib/providers/live'
@@ -15,8 +16,8 @@ import { importGa4Mapping } from '../ga4/actions'
 export interface CheckResult {
   error?: string
   email?: string
-  gsc?: { matched: string[]; missing: string[]; error?: string }
   ga4?: { properties: number; error?: string }
+  coverage?: (CoverageRow & { group: string })[]
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e)).slice(0, 250)
@@ -47,7 +48,7 @@ export async function deleteGoogleKey(): Promise<SettingsState> {
   return { ok: 'Đã xóa khóa Google' }
 }
 
-/** Domain nào service account đọc được trong Search Console, và số property GA4 thấy được. */
+/** Từng domain: Search Console và GA4 có trả số không, nếu không thì vì sao. Kèm số property GA4 thấy được. */
 export async function checkGoogle(): Promise<CheckResult> {
   const g = await requireAdmin()
   if (!g.ok) return { error: g.error }
@@ -57,18 +58,35 @@ export async function checkGoogle(): Promise<CheckResult> {
     if (!sa) return { error: 'Chưa lưu khóa' }
     const client = { token: await getAccessToken(sa) }
     const out: CheckResult = { email: sa.client_email }
-    try {
-      const accessible = new Set((await listGscSites(client)).map(s => s.siteUrl))
-      const { data } = await sb.from('domains').select('id, hostname, gsc_site_url').eq('status', 'active').order('hostname')
-      const matched: string[] = [], missing: string[] = []
-      for (const d of data ?? []) {
-        const site = matchGscSite(d.hostname, d.gsc_site_url, accessible)
-        if (!site) { missing.push(d.hostname); continue }
-        matched.push(d.hostname)
-        if (site !== d.gsc_site_url) await sb.from('domains').update({ gsc_site_url: site }).eq('id', d.id)
-      }
-      out.gsc = { matched, missing }
-    } catch (e) { out.gsc = { matched: [], missing: [], error: message(e) } }
+    const [domains, links] = await Promise.all([
+      sb.from('domains').select('id, hostname, gsc_site_url, domain_groups(name)').eq('status', 'active').order('hostname'),
+      sb.from('ga4_property_domains').select('ga4_properties(property_id), domains(hostname)'),
+    ])
+    if (domains.error || links.error) return { error: (domains.error ?? links.error)!.message }
+    const propertyOf = new Map((links.data ?? []).map(l => [
+      (l.domains as unknown as { hostname: string } | null)?.hostname,
+      (l.ga4_properties as unknown as { property_id: string } | null)?.property_id,
+    ]))
+
+    let accessible = new Set<string>()
+    let gscError: string | null = null
+    try { accessible = new Set((await listGscSites(client)).map(s => s.siteUrl)) } catch (e) { gscError = message(e) }
+
+    const targets = (domains.data ?? []).map(d => ({
+      id: d.id as string, hostname: d.hostname as string,
+      group: (d.domain_groups as unknown as { name: string } | null)?.name ?? '',
+      stored: d.gsc_site_url as string | null,
+      gscSite: matchGscSite(d.hostname as string, d.gsc_site_url as string | null, accessible),
+      ga4Property: propertyOf.get(d.hostname as string) ?? null,
+    }))
+    // Ghi lại property đọc được để lần đồng bộ sau dùng đúng.
+    await Promise.all(targets.filter(t => t.gscSite && t.gscSite !== t.stored)
+      .map(t => sb.from('domains').update({ gsc_site_url: t.gscSite }).eq('id', t.id)))
+
+    const groupOf = new Map(targets.map(t => [t.hostname, t.group]))
+    out.coverage = (await checkCoverage(client, targets, lastDataDate(iso(new Date()))))
+      .map(r => ({ ...r, group: groupOf.get(r.hostname) ?? '', ...(gscError ? { gsc: { status: 'error' as const, detail: gscError } } : {}) }))
+      .sort((x, y) => x.group.localeCompare(y.group, 'vi') || x.hostname.localeCompare(y.hostname))
     try { out.ga4 = { properties: (await listGa4Properties(client)).length } } catch (e) { out.ga4 = { properties: 0, error: message(e) } }
     return out
   } catch (e) {

@@ -3,6 +3,7 @@ import { useState, useTransition } from 'react'
 import { toast, withToast } from '@/components/toast'
 import type { SettingsState } from '../actions'
 import { checkGoogle, deleteGoogleKey, saveGoogleKey, switchToLive, type CheckResult } from './actions'
+import { CoverageTable } from './coverage-table'
 
 const primary = 'rounded-md bg-accent px-4 py-[7px] text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60'
 const plain = 'rounded-md border border-line bg-bg px-4 py-[7px] text-xs font-semibold text-muted hover:border-accent hover:text-accent disabled:opacity-60'
@@ -44,12 +45,7 @@ export function GoogleConnect({ email, live }: { email: string | null; live: boo
 
       {result && !result.error && (
         <div className="mt-3 space-y-1.5 rounded-lg border border-line bg-bg p-3 text-[11px]">
-          {result.gsc?.error ? <p className="text-bad">Search Console: {result.gsc.error}</p> : (
-            <>
-              <p className="text-ok">Search Console đọc được {result.gsc?.matched.length} domain{result.gsc?.matched.length ? `: ${result.gsc.matched.join(', ')}` : ''}</p>
-              {!!result.gsc?.missing.length && <p className="text-warn">Chưa cấp quyền ({result.gsc.missing.length}): {result.gsc.missing.join(', ')}</p>}
-            </>
-          )}
+          {result.coverage && <CoverageTable rows={result.coverage} />}
           {result.ga4?.error ? <p className="text-bad">GA4: {result.ga4.error}</p> : <p className="text-ok">GA4: thấy {result.ga4?.properties} property. Gán cho domain ở mục bên dưới (có Auto-detect).</p>}
         </div>
       )}
