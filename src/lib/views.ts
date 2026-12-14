@@ -19,6 +19,22 @@ export interface DomainRow {
 }
 
 /** `span`: khoảng rộng hơn mà trang cũng cần (biểu đồ), để số liệu chỉ đọc một lần cho cả hai. */
+export type Connection = 'connected' | 'gsc' | 'ga4' | 'none'
+/** Thứ tự nhóm khi hiển thị, kèm nhãn. */
+export const CONNECTIONS: [Connection, string][] = [['connected', 'Đã kết nối'], ['gsc', 'Chỉ GSC'], ['ga4', 'Chỉ GA4'], ['none', 'Chưa kết nối']]
+export const connectionOf = (r: Pick<DomainRow, 'hasData' | 'sessions'>): Connection =>
+  r.hasData ? (r.sessions !== null ? 'connected' : 'gsc') : r.sessions !== null ? 'ga4' : 'none'
+
+/** Đã kết nối (đủ GSC và GA4) → Chỉ GSC → Chỉ GA4 → Chưa kết nối. Trong nhóm: clicks, rồi sessions giảm dần; web không truy cập được xuống cuối; rồi theo tên. */
+export function sortByConnection(rows: DomainRow[]): DomainRow[] {
+  const rank = (r: DomainRow) => CONNECTIONS.findIndex(([c]) => c === connectionOf(r))
+  return [...rows].sort((a, b) => rank(a) - rank(b)
+    || b.cur.clicks - a.cur.clicks
+    || (b.sessions ?? 0) - (a.sessions ?? 0)
+    || Number(a.unreachable) - Number(b.unreachable)
+    || a.domain.displayName.localeCompare(b.domain.displayName, 'vi'))
+}
+
 export async function loadDomainRows(repo: Repo, period: Period, span?: { from: string; to: string }): Promise<DomainRow[]> {
   const prev = previousPeriod(period.from, period.to)
   const [domains, gsc, lastOf, ga4] = await Promise.all([

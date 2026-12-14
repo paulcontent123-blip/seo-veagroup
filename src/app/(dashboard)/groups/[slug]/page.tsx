@@ -16,7 +16,6 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   const period = parsePeriod(await searchParams, repo.dataEnd())
   const rows = (await loadDomainRows(repo, period))
     .filter(r => r.domain.groupSlug === slug)
-    .sort((a, b) => b.cur.clicks - a.cur.clicks)
 
   return (
     <>
@@ -24,7 +23,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
         <h1 className="text-xl font-bold">{group.name} <span className="text-sm font-normal text-muted">({rows.length} domain)</span></h1>
         <PeriodPicker base={`/groups/${slug}`} range={period.range} from={period.from} to={period.to} />
       </div>
-      <Panel><DomainTable rows={rows} /></Panel>
+      <Panel><DomainTable rows={rows} grouped /></Panel>
     </>
   )
 }

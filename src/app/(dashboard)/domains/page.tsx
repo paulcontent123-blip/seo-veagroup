@@ -17,7 +17,6 @@ export default async function DomainsPage({ searchParams }: { searchParams: SP }
   let rows = await loadDomainRows(repo, period)
   if (q) rows = rows.filter(r => r.domain.hostname.includes(q) || r.domain.displayName.toLowerCase().includes(q))
   if (group) rows = rows.filter(r => r.domain.groupSlug === group)
-  rows.sort((a, b) => b.cur.clicks - a.cur.clicks)
 
   return (
     <>
@@ -36,7 +35,7 @@ export default async function DomainsPage({ searchParams }: { searchParams: SP }
         </select>
         <button className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Lọc</button>
       </form>
-      <Panel><DomainTable rows={rows} /></Panel>
+      <Panel><DomainTable rows={rows} grouped /></Panel>
     </>
   )
 }
