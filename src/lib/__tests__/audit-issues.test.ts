@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest'
+import { collectAudit, countAudit, type AuditInput } from '../audit/issues'
+import type { Issue, IssueCode, IssueSeverity } from '../seo/rules'
+import type { AlertRow, Severity } from '../types'
+import type { DomainRow } from '../views'
+
+const sum = (o: Partial<DomainRow['cur']> = {}) => ({ days: 28, clicks: 500, impressions: 5000, ctr: 0.1, position: 5, ...o })
+const row = (o: { cur?: Partial<DomainRow['cur']>; hasData?: boolean; sessions?: number | null } = {}): DomainRow => ({
+  domain: { hostname: 'a.com', displayName: 'A', groupSlug: 'g', groupName: 'G', deployedOverride: null },
+  cur: sum(o.cur), prev: sum(), clicksDelta: null, hasData: o.hasData ?? true, sessions: o.sessions === undefined ? 100 : o.sessions,
+  deployed: true, unreachable: false,
+})
+const alert = (type: string, severity: Severity = 'high'): AlertRow => ({ id: type, hostname: 'a.com', type, severity, message: `msg ${type}`, status: 'open', createdAt: '2026-12-14T00:00:00Z' })
+const issue = (code: IssueCode, path = '/', severity: IssueSeverity = 'medium', field?: Issue['field']): Issue => ({ code, severity, url: `https://a.com${path}`, path, message: `msg ${code}`, current: null, field })
+const run = (o: { rows?: DomainRow[]; alerts?: AlertRow[]; issues?: Issue[] }) => collectAudit({
+  rows: o.rows ?? [row()], alerts: o.alerts ?? [], dataEnd: '2026-12-11',
+  scans: new Map([['a.com', { issues: o.issues ?? [], scannedAt: '2026-12-10T00:00:00Z' }]]),
+} satisfies AuditInput)
+
+describe('gom lỗi audit', () => {
+  it('web sập chỉ một dòng: lỗi trang chủ, robots, SSL thành bằng chứng; lỗi quét khác ghi là trước khi sập', () => {
+    const out = run({
+      alerts: [alert('site_down', 'critical')],
+      issues: [issue('server_error', '/', 'high'), issue('robots_error', '/robots.txt', 'high'), issue('ssl_invalid', '/', 'high'), issue('server_error', '/bai', 'high'), issue('h1_missing')],
+    })
+    const down = out.find(i => i.topic === 'outage')!
+    expect(down).toMatchObject({ level: 'high', kind: 'data' })
+    expect(down.evidence).toHaveLength(3)
+    expect(out.map(i => [i.topic, i.beforeOutage]).sort()).toEqual([['outage', false], ['scan:h1_missing', true], ['scan:server_error', true]])
+  })
+  it('CTR thấp khớp cả ba luật vẫn chỉ một dòng, lấy mức cao nhất', () => {
+    const out = run({ rows: [row({ cur: { clicks: 5, impressions: 3000, ctr: 0.0017, position: 5 } })] })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ topic: 'ctr', level: 'high' })
+    expect(out[0].evidence).toHaveLength(2)
+  })
+  it('thứ hạng: có cảnh báo tụt vị trí thì gợi ý chỉ là bằng chứng', () => {
+    const out = run({ rows: [row({ cur: { position: 35 } })], alerts: [alert('position_drop')] })
+    expect(out).toHaveLength(1)
+    expect(out[0]).toMatchObject({ topic: 'rank', title: 'Tụt vị trí trung bình', detail: 'msg position_drop' })
+    expect(out[0].evidence).toHaveLength(1)
+  })
+  it('thiếu số GA4 gộp với luật không thấy mã đo; web có đủ số thì luật vẫn là lỗi quét trang', () => {
+    const merged = run({ rows: [row({ sessions: null })], issues: [issue('analytics_missing')] })
+    expect(merged.map(i => i.topic)).toEqual(['ga4'])
+    expect(merged[0].evidence).toHaveLength(1)
+    expect(run({ issues: [issue('analytics_missing')] }).map(i => i.topic)).toEqual(['scan:analytics_missing'])
+  })
+  it('chỉ có GA4 thì báo thiếu Search Console; không có cả hai thì không báo', () => {
+    expect(run({ rows: [row({ hasData: false })] }).map(i => i.title)).toEqual(['Thiếu số Search Console'])
+    expect(run({ rows: [row({ hasData: false, sessions: null })] })).toEqual([])
+  })
+  it('một luật trên nhiều trang là một dòng; chỉ còn High và Medium; đánh dấu lỗi sẽ tự sửa được', () => {
+    const out = run({ issues: [issue('desc_missing', '/a', 'medium', 'description'), issue('desc_missing', '/b', 'medium', 'description'), issue('img_alt', '/a', 'low'), issue('noindex', '/c', 'high')] })
+    expect(out.map(i => [i.topic, i.level])).toEqual([['scan:noindex', 'high'], ['scan:img_alt', 'medium'], ['scan:desc_missing', 'medium']].sort((a, b) => Number(b[1] === 'high') - Number(a[1] === 'high')))
+    expect(out.find(i => i.topic === 'scan:desc_missing')).toMatchObject({ autoFixable: true, evidence: ['/a', '/b'] })
+    expect(countAudit(out)).toEqual({ high: 1, medium: 2, data: 0, seo: 3, autoFixable: 1 })
+  })
+  it('web không vào được mà chưa có cảnh báo sập: một dòng Medium; đã có cảnh báo thì không thêm', () => {
+    const down = { ...row({ hasData: false, sessions: null }), unreachable: true }
+    expect(run({ rows: [down] }).map(i => [i.topic, i.level])).toEqual([['outage', 'medium']])
+    expect(run({ rows: [down], alerts: [alert('site_down', 'critical')] }).map(i => [i.topic, i.level])).toEqual([['outage', 'high']])
+  })
+  it('cảnh báo Critical thành High, Medium giữ Medium', () => {
+    expect(run({ alerts: [alert('click_drop', 'critical')] })[0].level).toBe('high')
+    expect(run({ alerts: [alert('slow_response', 'medium')] })[0].level).toBe('medium')
+  })
+})
