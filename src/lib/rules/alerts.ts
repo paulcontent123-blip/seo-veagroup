@@ -39,6 +39,41 @@ export interface EvalInput {
 
 const fmt = (n: number) => Math.round(n).toLocaleString('vi-VN')
 
+/** GSC: kỳ gần nhất và kỳ liền trước cùng độ dài. */
+function twoPeriods(rows: GscDay[], dataEnd: string, days: number) {
+  const curFrom = addDays(dataEnd, -(days - 1))
+  const prevTo = addDays(curFrom, -1)
+  const cur = summarize(inRange(rows, curFrom, dataEnd))
+  const prev = summarize(inRange(rows, addDays(prevTo, -(days - 1)), prevTo))
+  return { cur, prev, curFrom, full: cur.days === days && prev.days === days }
+}
+const checksOf = (uptime: UptimeCheck[], hostname: string) =>
+  uptime.filter(u => u.hostname === hostname).sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))
+const timed = (checks: UptimeCheck[]) => checks.filter(c => c.ok && c.responseMs != null)
+
+/**
+ * Có đủ số liệu mới để kết luận một cảnh báo ĐÃ HẾT hay không. Không có số liệu không có nghĩa là đã ổn:
+ * khi trả false, cảnh báo đang mở được giữ nguyên dù luật không còn sinh ra nó.
+ */
+export function canClear({ gsc, uptime, dataEnd, params = DEFAULT_ALERT_PARAMS }: Omit<EvalInput, 'hostnames'>) {
+  return (hostname: string, type: string): boolean => {
+    const periods = (days: number) => twoPeriods(gsc.filter(r => r.hostname === hostname), dataEnd, days)
+    switch (type) {
+      case 'click_drop': return periods(params.click_drop.window_days).full
+      case 'position_drop': {
+        const w = params.position_drop.window_days
+        const p = periods(w)
+        return w === params.click_drop.window_days && p.full
+          && Math.min(p.cur.impressions, p.prev.impressions) >= params.position_drop.min_impressions
+      }
+      // Web sập chỉ hết khi lần đo mới nhất truy cập được (sập nhiều ngày liền vẫn là sập).
+      case 'site_down': return checksOf(uptime, hostname).at(-1)?.ok === true
+      case 'slow_response': return timed(checksOf(uptime, hostname)).length >= Math.max(1, params.slow_response.min_checks)
+      default: return true
+    }
+  }
+}
+
 export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAULT_ALERT_PARAMS }: EvalInput): AlertDraft[] {
   const out: AlertDraft[] = []
 
@@ -47,13 +82,9 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
 
     // ── GSC: so kỳ gần nhất với kỳ liền trước cùng độ dài
     const w = params.click_drop.window_days
-    const curFrom = addDays(dataEnd, -(w - 1))
-    const prevTo = addDays(curFrom, -1)
-    const prevFrom = addDays(prevTo, -(w - 1))
-    const cur = summarize(inRange(rows, curFrom, dataEnd))
-    const prev = summarize(inRange(rows, prevFrom, prevTo))
+    const { cur, prev, curFrom, full } = twoPeriods(rows, dataEnd, w)
 
-    if (cur.days === w && prev.days === w) {
+    if (full) {
       const change = pctChange(cur.clicks, prev.clicks)
       if (change !== null && prev.clicks >= params.click_drop.min_clicks && -change > params.click_drop.high_pct) {
         const drop = -change
@@ -81,7 +112,7 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
     }
 
     // ── Uptime
-    const checks = uptime.filter(u => u.hostname === hostname).sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))
+    const checks = checksOf(uptime, hostname)
     if (!checks.length) continue
 
     const n = params.site_down.consecutive
@@ -94,7 +125,7 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
         metrics: { consecutive: n },
       })
     }
-    const okChecks = checks.filter(c => c.ok && c.responseMs != null)
+    const okChecks = timed(checks)
     // Cần tối thiểu `min_checks` lần đo thành công: một lần chậm thoáng qua (hoặc do mạng nơi đo) không đủ để báo.
     if (okChecks.length >= Math.max(1, params.slow_response.min_checks)) {
       const avg = okChecks.reduce((s, c) => s + (c.responseMs as number), 0) / okChecks.length

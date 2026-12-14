@@ -37,10 +37,13 @@ const same = (a: ActiveAlert, d: AlertDraft) =>
 /**
  * Đối chiếu cảnh báo vừa tính (`drafts`) với cảnh báo đang hoạt động (open/acked).
  * - Chưa có → thêm. Đã có → cập nhật nội dung, KHÔNG đổi trạng thái (acked vẫn là acked).
- * - Điều kiện hết (không còn draft) → resolve.
+ * - Điều kiện hết (không còn draft) VÀ `canResolve` xác nhận có đủ số liệu → resolve; thiếu số liệu thì giữ nguyên.
  * `scope`: chỉ các loại job này được phép đụng tới; loại ngoài scope không bị đóng nhầm.
  */
-export function reconcileAlerts(drafts: AlertDraft[], active: ActiveAlert[], scope: ReadonlySet<string>): Reconciled {
+export function reconcileAlerts(
+  drafts: AlertDraft[], active: ActiveAlert[], scope: ReadonlySet<string>,
+  canResolve: (a: ActiveAlert) => boolean = () => true,
+): Reconciled {
   const wanted = new Map<string, AlertDraft>()
   for (const d of drafts) if (scope.has(d.type)) wanted.set(key(d.hostname, d.type), d)
 
@@ -53,6 +56,6 @@ export function reconcileAlerts(drafts: AlertDraft[], active: ActiveAlert[], sco
     if (!a) out.toInsert.push(d)
     else if (!same(a, d)) out.toUpdate.push({ id: a.id, draft: d })
   }
-  for (const [k, a] of current) if (!wanted.has(k)) out.toResolve.push(a.id)
+  for (const [k, a] of current) if (!wanted.has(k) && canResolve(a)) out.toResolve.push(a.id)
   return out
 }

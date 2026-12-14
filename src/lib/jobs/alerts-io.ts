@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { evaluateAlerts, type AlertParams } from '../rules/alerts'
+import { canClear, evaluateAlerts, type AlertParams } from '../rules/alerts'
 import { reconcileAlerts, type ActiveAlert } from './reconcile-alerts'
 import { buildAlertConfig, ALERT_TYPES, type AlertRuleRow } from './rules-config'
 import type { GscDay, UptimeCheck } from '../types'
@@ -46,7 +46,9 @@ export async function applyAlerts(
     }] : []
   })
 
-  const { toInsert, toUpdate, toResolve } = reconcileAlerts(drafts, active, scope)
+  // Loại bị tắt thì đóng luôn; loại đang bật chỉ đóng khi số liệu mới cho thấy đã hết.
+  const cleared = canClear({ gsc, uptime, dataEnd, params })
+  const { toInsert, toUpdate, toResolve } = reconcileAlerts(drafts, active, scope, a => disabled.has(a.type) || cleared(a.hostname, a.type))
 
   if (toInsert.length) {
     const { error } = await sb.from('alerts').insert(toInsert.map(d => ({
