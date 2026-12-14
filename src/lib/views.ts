@@ -19,6 +19,10 @@ export interface DomainRow {
 }
 
 /** `span`: khoảng rộng hơn mà trang cũng cần (biểu đồ), để số liệu chỉ đọc một lần cho cả hai. */
+/** Quá ngần này giờ không đồng bộ được thì cảnh báo trên giao diện (lịch chạy mỗi ngày). */
+export const STALE_SYNC_HOURS = 36
+export const syncIsStale = (last: string | null, now = Date.now()) => !last || now - Date.parse(last) > STALE_SYNC_HOURS * 3_600_000
+
 export type Connection = 'connected' | 'gsc' | 'ga4' | 'none'
 /** Thứ tự nhóm khi hiển thị, kèm nhãn. */
 export const CONNECTIONS: [Connection, string][] = [['connected', 'Đã kết nối'], ['gsc', 'Chỉ GSC'], ['ga4', 'Chỉ GA4'], ['none', 'Chưa kết nối']]

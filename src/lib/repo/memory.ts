@@ -1,6 +1,7 @@
 // Repo trong bộ nhớ: chạy được khi chưa có Supabase (chỉ dùng ở dev, bị chặn ở production).
 import { DISPLAY_NAMES, GROUPS } from '../catalog'
 import { addDays, iso, lastDataDate } from '../dates'
+import { hourlyBars } from '../keywords/view'
 import {
   generateGa4Daily, generateGscDaily, generateQueries, generateUptime,
 } from '../mock/generator'
@@ -29,6 +30,7 @@ export function createMemoryRepo(now = new Date()): Repo {
       (hostname ? [hostname] : hosts).flatMap(h => generateGa4Daily(h, from, to, end)),
     uptime: async (hostname, days = 3) =>
       (hostname ? [hostname] : hosts).flatMap(h => generateUptime(h, now, days)),
+    uptimeBars: async () => new Map(hosts.map(h => [h, hourlyBars(generateUptime(h, now, 1), now.getTime())])),
     lastChecks: async (days, okOnly) => new Map(hosts.flatMap(h => {
       const last = generateUptime(h, now, days).filter(c => !okOnly || c.ok).at(-1)
       return last ? [[h, last] as const] : []

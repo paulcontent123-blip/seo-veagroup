@@ -5,6 +5,7 @@ import { SourceBanner } from '@/components/ui'
 import { fmtDate, fmtDateTime } from '@/lib/format'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
+import { STALE_SYNC_HOURS, syncIsStale } from '@/lib/views'
 import { redirect } from 'next/navigation'
 import { supabaseConfigured } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
@@ -41,6 +42,11 @@ export default async function DashboardLayout({ children }: { children: React.Re
         <Toaster />
         <Topbar canSync={authed && isAdmin} />
         <SourceBanner kind={kind} />
+        {syncIsStale(last) && (
+          <p role="status" className="border-b border-warn/30 bg-warn/10 px-5 py-2 text-xs text-warn">
+            Số liệu có thể đã cũ: {last ? `hơn ${STALE_SYNC_HOURS} giờ chưa đồng bộ thành công (lần cuối ${fmtDateTime(last)})` : 'chưa có lần đồng bộ nào thành công'}.
+          </p>
+        )}
         <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
           {children}
           <p className="pt-2 text-center text-[11px] text-muted">

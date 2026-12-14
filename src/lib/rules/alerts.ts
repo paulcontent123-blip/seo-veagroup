@@ -32,7 +32,8 @@ export interface AlertDraft {
 export interface EvalInput {
   hostnames: string[]
   gsc: GscDay[]
-  uptime: UptimeCheck[]
+  /** Dòng đo thô, hoặc số đã gộp theo domain (database gộp sẵn). */
+  uptime: UptimeCheck[] | Map<string, UptimeStats>
   dataEnd: string
   params?: AlertParams
 }
@@ -47,9 +48,33 @@ function twoPeriods(rows: GscDay[], dataEnd: string, days: number) {
   const prev = summarize(inRange(rows, addDays(prevTo, -(days - 1)), prevTo))
   return { cur, prev, curFrom, full: cur.days === days && prev.days === days }
 }
-const checksOf = (uptime: UptimeCheck[], hostname: string) =>
-  uptime.filter(u => u.hostname === hostname).sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))
-const timed = (checks: UptimeCheck[]) => checks.filter(c => c.ok && c.responseMs != null)
+
+/** Những gì luật uptime cần biết về một domain trong khoảng xét. */
+export interface UptimeStats {
+  /** Số lần đo thành công có thời gian phản hồi, và trung bình của chúng. */
+  okCount: number
+  okAvgMs: number | null
+  hasOk: boolean
+  /** Các lần đo cuối, cũ trước mới sau (đủ cho luật "sập N lần liên tiếp"). */
+  tail: UptimeCheck[]
+}
+
+export function uptimeStats(checks: UptimeCheck[], tail: number): UptimeStats {
+  const sorted = [...checks].sort((a, b) => a.checkedAt.localeCompare(b.checkedAt))
+  const timed = sorted.filter(c => c.ok && c.responseMs != null)
+  return {
+    okCount: timed.length,
+    okAvgMs: timed.length ? timed.reduce((s, c) => s + (c.responseMs as number), 0) / timed.length : null,
+    hasOk: sorted.some(c => c.ok),
+    tail: sorted.slice(-Math.max(1, tail)),
+  }
+}
+
+const statsFor = (uptime: EvalInput['uptime'], hostname: string, tail: number): UptimeStats | null => {
+  if (!Array.isArray(uptime)) return uptime.get(hostname) ?? null
+  const mine = uptime.filter(u => u.hostname === hostname)
+  return mine.length ? uptimeStats(mine, tail) : null
+}
 
 /**
  * Có đủ số liệu mới để kết luận một cảnh báo ĐÃ HẾT hay không. Không có số liệu không có nghĩa là đã ổn:
@@ -67,8 +92,8 @@ export function canClear({ gsc, uptime, dataEnd, params = DEFAULT_ALERT_PARAMS }
           && Math.min(p.cur.impressions, p.prev.impressions) >= params.position_drop.min_impressions
       }
       // Web sập chỉ hết khi lần đo mới nhất truy cập được (sập nhiều ngày liền vẫn là sập).
-      case 'site_down': return checksOf(uptime, hostname).at(-1)?.ok === true
-      case 'slow_response': return timed(checksOf(uptime, hostname)).length >= Math.max(1, params.slow_response.min_checks)
+      case 'site_down': return statsFor(uptime, hostname, params.site_down.consecutive)?.tail.at(-1)?.ok === true
+      case 'slow_response': return (statsFor(uptime, hostname, params.site_down.consecutive)?.okCount ?? 0) >= Math.max(1, params.slow_response.min_checks)
       default: return true
     }
   }
@@ -112,29 +137,27 @@ export function evaluateAlerts({ hostnames, gsc, uptime, dataEnd, params = DEFAU
     }
 
     // ── Uptime
-    const checks = checksOf(uptime, hostname)
-    if (!checks.length) continue
+    const stats = statsFor(uptime, hostname, params.site_down.consecutive)
+    if (!stats) continue
 
     const n = params.site_down.consecutive
-    const lastN = checks.slice(-n)
-    const hasAnyOk = checks.some(c => c.ok)
-    if (hasAnyOk && lastN.length === n && lastN.every(c => !c.ok)) {
+    const lastN = stats.tail.slice(-n)
+    if (stats.hasOk && lastN.length === n && lastN.every(c => !c.ok)) {
       out.push({
         hostname, type: 'site_down', severity: 'critical',
         message: `Site không phản hồi hợp lệ ${n} lần kiểm tra liên tiếp (mã ${lastN[lastN.length - 1].statusCode ?? 'timeout'})`,
         metrics: { consecutive: n },
       })
     }
-    const okChecks = timed(checks)
     // Cần tối thiểu `min_checks` lần đo thành công: một lần chậm thoáng qua (hoặc do mạng nơi đo) không đủ để báo.
-    if (okChecks.length >= Math.max(1, params.slow_response.min_checks)) {
-      const avg = okChecks.reduce((s, c) => s + (c.responseMs as number), 0) / okChecks.length
+    if (stats.okAvgMs !== null && stats.okCount >= Math.max(1, params.slow_response.min_checks)) {
+      const avg = stats.okAvgMs
       if (avg > params.slow_response.threshold_ms) {
         out.push({
           hostname, type: 'slow_response',
           severity: avg > params.slow_response.high_ms ? 'high' : 'medium',
-          message: `Thời gian phản hồi trung bình ${Math.round(avg)} ms (${okChecks.length} lần đo), vượt ngưỡng ${params.slow_response.threshold_ms} ms`,
-          metrics: { avgMs: avg, checks: okChecks.length },
+          message: `Thời gian phản hồi trung bình ${Math.round(avg)} ms (${stats.okCount} lần đo), vượt ngưỡng ${params.slow_response.threshold_ms} ms`,
+          metrics: { avgMs: avg, checks: stats.okCount },
         })
       }
     }

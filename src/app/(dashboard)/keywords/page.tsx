@@ -4,7 +4,7 @@ import { Panel } from '@/components/ui'
 import { addDays } from '@/lib/dates'
 import { TASKS_ENABLED } from '@/lib/features'
 import { fmtNum } from '@/lib/format'
-import { FAST_MS, hourlyBars, MIN_IMPRESSIONS, rankMoves, rankRows, SLOW_MS, speedOf, splitByPage, type RankRow, type Speed } from '@/lib/keywords/view'
+import { barsFromHours, FAST_MS, MIN_IMPRESSIONS, rankMoves, rankRows, SLOW_MS, speedOf, splitByPage, type RankRow, type Speed } from '@/lib/keywords/view'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
 import { buildSeoActions, type SeoActionKey } from '@/lib/rules/seo-actions'
@@ -58,10 +58,10 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   const sp = await searchParams
   const repo = await getRepo()
   const end = repo.dataEnd()
-  const [me, rows, uptime, lastOf, lastOk] = await Promise.all([
+  const [me, rows, barsOf, lastOf, lastOk] = await Promise.all([
     repo.tasksSupported ? getSessionProfile() : null,
     loadDomainRows(repo, parsePeriod({}, end)),
-    repo.uptime(undefined, 1),        // 24 ô giờ chỉ cần 1 ngày
+    repo.uptimeBars(),
     repo.lastChecks(30),
     repo.lastChecks(30, true),
   ])
@@ -78,14 +78,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
     .sort((a, b) => (a.priority === b.priority ? 0 : a.priority === 'high' ? -1 : 1))
 
   // Uptime: web có số liệu hoặc từng truy cập được trong 30 ngày. Domain chưa deploy không liệt kê.
-  const checksOf = new Map<string, typeof uptime>()
-  for (const u of uptime) {
-    const list = checksOf.get(u.hostname)
-    if (list) list.push(u)
-    else checksOf.set(u.hostname, [u])
-  }
   const monitored = rows.filter(r => r.hasData || r.sessions !== null || lastOk.has(r.domain.hostname))
-  const now = Date.now()
 
   const selected = withData.find(r => r.domain.hostname === one(sp.domain))
   const ranked = await Promise.all((selected ? [selected] : withData).map(async r =>
@@ -123,9 +116,8 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
         action={isAdmin ? <CheckNowButton /> : undefined}>
         <div className="grid gap-3 p-4 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
           {monitored.map(r => {
-            const checks = checksOf.get(r.domain.hostname) ?? []
             const last = lastOf.get(r.domain.hostname)
-            const bars = hourlyBars(checks, now)
+            const bars = barsOf.get(r.domain.hostname) ?? barsFromHours([])
             const speed = last ? speedOf(last.ok, last.responseMs) : null
             return (
               <div key={r.domain.hostname} className="rounded-lg border border-line bg-card p-3.5">
@@ -150,7 +142,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
           })}
         </div>
         <p className="mx-4 mb-4 rounded-lg bg-bg px-3 py-2.5 text-[11px] text-faint">
-          <b>Hướng dẫn đọc:</b> ✓ dưới {FAST_MS}ms = tốt · ⚡ {FAST_MS}–{SLOW_MS}ms = trung bình · ⚠ trên {SLOW_MS}ms = máy chủ chậm, cần CDN/caching · ✗ DOWN = lỗi server/DNS, liên hệ hosting. Ô xám là giờ không có lần đo (chưa đặt lịch đo tự động).
+          <b>Hướng dẫn đọc:</b> ✓ dưới {FAST_MS}ms = tốt · ⚡ {FAST_MS}–{SLOW_MS}ms = trung bình · ⚠ trên {SLOW_MS}ms = máy chủ chậm, cần CDN/caching · ✗ DOWN = lỗi server/DNS, liên hệ hosting. Ô xám là giờ không có lần đo.
         </p>
       </Panel>
 

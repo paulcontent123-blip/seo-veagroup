@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { canClear, evaluateAlerts, type AlertParams } from '../rules/alerts'
+import { canClear, evaluateAlerts, type AlertParams, type UptimeStats } from '../rules/alerts'
 import { reconcileAlerts, type ActiveAlert } from './reconcile-alerts'
 import { buildAlertConfig, ALERT_TYPES, type AlertRuleRow } from './rules-config'
-import type { GscDay, UptimeCheck } from '../types'
+import type { GscDay } from '../types'
 
 export interface AlertCounts {
   opened: number; updated: number; resolved: number
@@ -23,7 +23,7 @@ export async function loadAlertConfig(sb: SupabaseClient) {
  */
 export async function applyAlerts(
   sb: SupabaseClient, domains: DomainRef[], dataEnd: string,
-  gsc: GscDay[], uptime: UptimeCheck[], params: AlertParams, disabled: Set<string>, scope: ReadonlySet<string>,
+  gsc: GscDay[], uptime: Map<string, UptimeStats>, params: AlertParams, disabled: Set<string>, scope: ReadonlySet<string>,
 ): Promise<AlertCounts> {
   const hostnames = domains.map(d => d.hostname)
   const idOf = new Map(domains.map(d => [d.hostname, d.id]))

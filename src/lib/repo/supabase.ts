@@ -1,6 +1,8 @@
 // Repo đọc từ Supabase Postgres bằng phiên người dùng (RLS có hiệu lực).
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { iso, lastDataDate } from '../dates'
+import { missingFunction } from '../jobs/uptime-read'
+import { barsFromHours, hourlyBars, type HourRow } from '../keywords/view'
 import type {
   AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, Severity, TaskFilter, TaskRow, UptimeCheck,
 } from '../types'
@@ -182,6 +184,24 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
 
     lastChecks,
 
+    async uptimeBars() {
+      const map = await idToHost()
+      const { data, error } = await sb.rpc('uptime_hourly', { p_hours: 24 }).range(0, PAGE - 1)
+      if (error) {
+        if (!missingFunction(error)) throw new Error(error.message)
+        // Chưa áp migration: gộp từ dòng thô.
+        const byHost = new Map<string, UptimeCheck[]>()
+        for (const c of await repo.uptime(undefined, 1)) byHost.set(c.hostname, [...(byHost.get(c.hostname) ?? []), c])
+        return new Map([...byHost].map(([h, list]) => [h, hourlyBars(list, now.getTime())]))
+      }
+      const rows = new Map<string, HourRow[]>()
+      for (const x of (data ?? []) as { domain_id: string; hours_ago: number; checks: number; failed: number; avg_ms: number | null }[]) {
+        const host = map.get(x.domain_id)
+        if (host) rows.set(host, [...(rows.get(host) ?? []), { hoursAgo: x.hours_ago, checks: x.checks, failed: x.failed, avgMs: x.avg_ms }])
+      }
+      return new Map([...rows].map(([h, list]) => [h, barsFromHours(list)]))
+    },
+
     async recentUptime(hostname, limit) {
       const id = await hostToId(hostname)
       if (!id) return []
@@ -246,7 +266,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     },
 
     async lastSync() {
-      const { data } = await sb.from('sync_runs').select('finished_at').eq('status', 'success')
+      const { data } = await sb.from('sync_runs').select('finished_at').in('status', ['success', 'partial'])
         .order('finished_at', { ascending: false }).limit(1)
       return data?.[0]?.finished_at ?? null
     },
@@ -259,6 +279,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     gscQueries: once('gscQueries', repo.gscQueries),
     ga4Daily: once('ga4Daily', repo.ga4Daily),
     uptime: once('uptime', repo.uptime),
+    uptimeBars: once('uptimeBars', repo.uptimeBars),
     recentUptime: once('recentUptime', repo.recentUptime),
     alerts: once('alerts', repo.alerts),
     lastSync: once('lastSync', repo.lastSync),

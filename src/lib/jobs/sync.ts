@@ -4,11 +4,12 @@ import { buildLiveProvider, loadMode } from '../google/store'
 import { MOCK_DAYS } from '../mock/generator'
 import { resolveProvider, type ProviderEnv } from '../providers'
 import type { DataProvider } from '../providers/types'
-import type { GscDay, UptimeCheck } from '../types'
+import type { GscDay } from '../types'
 import { applyAlerts, loadAlertConfig, SYNC_ALERT_SCOPE, type AlertCounts, type DomainRef } from './alerts-io'
 import { missingRange } from './plan-range'
 import { mapLimit } from './pool'
 import { withRetry } from './retry'
+import { loadUptimeStats } from './uptime-read'
 
 export const STALE_RUN_MINUTES = 15
 const BATCH = 2000          // đo thực tế: 1000 dòng ~0,8 s, 3000 dòng ~1,1 s → lô lớn hiệu quả hơn
@@ -151,14 +152,7 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
       }
       if (!data || data.length < BATCH) break
     }
-    const since = new Date(now.getTime() - 3 * 86_400_000).toISOString()
-    const { data: up, error: upErr } = await sb.from('uptime_checks')
-      .select('domain_id, checked_at, status_code, ok, response_ms').gte('checked_at', since).order('checked_at')
-    if (upErr) throw new Error(`uptime_checks: ${upErr.message}`)
-    const uptime: UptimeCheck[] = (up ?? []).flatMap(r => {
-      const hostname = idToHost.get(r.domain_id as string)
-      return hostname ? [{ hostname, checkedAt: r.checked_at as string, statusCode: r.status_code as number | null, ok: r.ok as boolean, responseMs: r.response_ms as number | null }] : []
-    })
+    const uptime = await loadUptimeStats(sb, domains, params.site_down.consecutive)
     alerts = await applyAlerts(sb, domains, dataEnd, gscRows, uptime, params, disabled, SYNC_ALERT_SCOPE)
   } catch (e) {
     fatal = e instanceof Error ? e.message : String(e)

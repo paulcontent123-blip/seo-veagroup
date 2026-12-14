@@ -59,9 +59,22 @@ export function hourlyBars(checks: UptimeCheck[], now: number): HourBar[] {
     if (ago >= 0 && ago < 24) slots[23 - ago].push(c)
   }
   return slots.map(list => {
-    if (!list.length) return { speed: null, checks: 0, avgMs: null }
     const times = list.filter(c => c.ok && c.responseMs !== null).map(c => c.responseMs!)
     const avgMs = times.length ? Math.round(times.reduce((a, b) => a + b, 0) / times.length) : null
-    return { speed: speedOf(list.every(c => c.ok), avgMs), checks: list.length, avgMs }
+    return bar(list.length, list.filter(c => !c.ok).length, avgMs)
+  })
+}
+
+const bar = (checks: number, failed: number, avgMs: number | null): HourBar =>
+  (checks ? { speed: speedOf(failed === 0, avgMs), checks, avgMs } : { speed: null, checks: 0, avgMs: null })
+
+export interface HourRow { hoursAgo: number; checks: number; failed: number; avgMs: number | null }
+
+/** 24 ô từ số database đã gộp theo giờ. */
+export function barsFromHours(rows: HourRow[]): HourBar[] {
+  const at = new Map(rows.map(r => [r.hoursAgo, r]))
+  return Array.from({ length: 24 }, (_, i) => {
+    const r = at.get(23 - i)
+    return r ? bar(r.checks, r.failed, r.avgMs) : bar(0, 0, null)
   })
 }

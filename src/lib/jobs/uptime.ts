@@ -1,9 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { iso, lastDataDate } from '../dates'
-import type { UptimeCheck } from '../types'
 import { applyAlerts, loadAlertConfig, UPTIME_ALERT_SCOPE, type AlertCounts, type DomainRef } from './alerts-io'
 import { pingOne, type PingOptions } from './ping'
 import { mapLimit } from './pool'
+import { loadUptimeStats } from './uptime-read'
 
 export const UPTIME_RETENTION_DAYS = 30
 export const PING_CONCURRENCY = 5
@@ -32,17 +32,8 @@ export async function runUptime(sb: SupabaseClient, now = new Date(), ping: Ping
   const { error: delErr } = await sb.from('uptime_checks').delete().lt('checked_at', cutoff)
   if (delErr) throw new Error(`uptime_checks dọn dữ liệu cũ: ${delErr.message}`)
 
-  const idToHost = new Map(domains.map(x => [x.id, x.hostname]))
-  const since = new Date(now.getTime() - 3 * 86_400_000).toISOString()
-  const { data: up, error: upErr } = await sb.from('uptime_checks')
-    .select('domain_id, checked_at, status_code, ok, response_ms').gte('checked_at', since).order('checked_at')
-  if (upErr) throw new Error(`uptime_checks: ${upErr.message}`)
-  const uptime: UptimeCheck[] = (up ?? []).flatMap(r => {
-    const hostname = idToHost.get(r.domain_id as string)
-    return hostname ? [{ hostname, checkedAt: r.checked_at as string, statusCode: r.status_code as number | null, ok: r.ok as boolean, responseMs: r.response_ms as number | null }] : []
-  })
-
   const { params, disabled } = await loadAlertConfig(sb)
+  const uptime = await loadUptimeStats(sb, domains, params.site_down.consecutive)
   const alerts = await applyAlerts(sb, domains, lastDataDate(iso(now)), [], uptime, params, disabled, UPTIME_ALERT_SCOPE)
   const upCount = results.filter(x => x.r.ok).length
   return { checked: results.length, up: upCount, down: results.length - upCount, alerts }
