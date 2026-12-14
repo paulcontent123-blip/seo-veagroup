@@ -135,7 +135,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
             <b>Cảnh báo {ctx.type}</b>
             {ctx.periodStart && ctx.periodEnd && <span className="text-muted">· {fmtDate(ctx.periodStart)} đến {fmtDate(ctx.periodEnd)}</span>}
             <span className="text-muted">· {ctx.status === 'open' ? 'đang mở' : ctx.status === 'acked' ? 'đã xác nhận' : 'đã đóng'}</span>
-            <Link href="/audit?kind=data" className="ml-auto text-xs text-muted hover:text-fg">← Về Audit</Link>
+            <Link href="/alerts" className="ml-auto text-xs text-muted hover:text-fg">← Về danh sách cảnh báo</Link>
           </div>
           <p className="mt-1 text-xs text-muted">{ctx.message}</p>
         </div>

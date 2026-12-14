@@ -24,6 +24,8 @@ export interface AuditItem {
   asOf: string | null
   /** Hệ thống sẽ tự soạn sửa được (tiêu đề, mô tả). Hiện CHƯA tự sửa. */
   autoFixable: boolean
+  /** Sinh từ một cảnh báo đang mở (trang Alerts chỉ liệt kê những dòng này). */
+  fromAlert: boolean
   /** Lỗi quét trang của web đang sập: số liệu từ trước khi sập. */
   beforeOutage: boolean
 }
@@ -67,13 +69,13 @@ export function collectAudit({ rows, alerts, scans, dataEnd }: AuditInput): Audi
 function forDomain(row: DomainRow, alerts: AlertRow[], scan: { issues: Issue[]; scannedAt: string | null } | undefined, dataEnd: string): AuditItem[] {
   const hostname = row.domain.hostname
   const items = new Map<string, AuditItem>()
-  const base = { hostname, evidence: [] as string[], autoFixable: false, beforeOutage: false }
+  const base = { hostname, evidence: [] as string[], autoFixable: false, beforeOutage: false, fromAlert: false }
 
   for (const a of alerts) {
     const t = ALERT_TOPIC[a.type] ?? { topic: a.type, title: a.type, fix: '' }
     const old = items.get(t.topic)
     if (old) { old.evidence.push(a.message); old.level = worst([old.level, toLevel(a.severity)]); continue }
-    items.set(t.topic, { ...base, evidence: [], kind: 'data', level: toLevel(a.severity), topic: t.topic, title: t.title, detail: a.message, fix: t.fix || null, asOf: a.createdAt })
+    items.set(t.topic, { ...base, evidence: [], fromAlert: true, kind: 'data', level: toLevel(a.severity), topic: t.topic, title: t.title, detail: a.message, fix: t.fix || null, asOf: a.createdAt })
   }
 
   // Gợi ý từ số liệu: nhập các gợi ý cùng chuyện; chuyện đã có cảnh báo thì gợi ý chỉ là bằng chứng.

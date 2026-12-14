@@ -39,7 +39,7 @@ function Row({ i, names }: { i: AuditItem; names?: Map<string, string> }) {
         )}
       </div>
       <div className="flex flex-col items-end gap-1 text-[11px] text-faint">
-        {i.asOf && <span>{when(i.asOf)}</span>}
+        {i.asOf && <span>{i.fromAlert && 'Phát hiện '}{when(i.asOf)}</span>}
         {i.kind === 'seo' && <Link href={`/audit/${i.hostname}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-accent">Xem từng trang</Link>}
       </div>
     </li>

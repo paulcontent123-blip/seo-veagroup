@@ -1,5 +1,8 @@
 import Link from 'next/link'
+import { AuditBySite } from '@/components/AuditBySite'
 import { AuditList } from '@/components/AuditList'
+import { DomainSelect } from '../keywords/controls'
+import { PageGuide } from '@/components/PageGuide'
 import { Panel } from '@/components/ui'
 import { countAudit } from '@/lib/audit/issues'
 import { loadAuditItems } from '@/lib/audit/load'
@@ -29,6 +32,17 @@ type SP = Promise<Record<string, string | string[] | undefined>>
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
 const KINDS = [['', 'Tất cả'], ['data', 'Đọc dữ liệu'], ['seo', 'SEO Audit'], ['ai', 'Tự sửa bằng AI']] as const
 const LEVELS = [['', 'Mọi mức'], ['high', 'High'], ['medium', 'Medium']] as const
+
+/** Nhóm nút dính liền, chọn một. */
+function Segments({ items }: { items: { href: string; on: boolean; label: string; cls: string }[] }) {
+  return (
+    <div className="inline-flex rounded-lg border border-line bg-bg p-0.5">
+      {items.map(i => (
+        <Link key={i.label} href={i.href} className={`tabular rounded-md px-3 py-1 font-semibold ${i.on ? 'bg-accent text-white' : `${i.cls} hover:bg-line/60`}`}>{i.label}</Link>
+      ))}
+    </div>
+  )
+}
 
 export default async function AuditPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams
@@ -63,17 +77,19 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
   const inSite = site ? all.filter(i => i.hostname === site) : all
   const inKind = (k: string) => inSite.filter(i => !k || (k === 'ai' ? i.autoFixable : i.kind === k))
   const list = inKind(kind).filter(i => !level || i.level === level)
-  const total = countAudit(inSite)
   const names = new Map(domains.map(d => [d.hostname, d.displayName]))
-  const href = (o: { kind?: string; level?: string }) => {
+  // Mặc định gộp theo web cho gọn; đã chọn một web thì liệt kê thẳng.
+  const flat = one(sp.view) === 'flat'
+  const href = (o: { kind?: string; level?: string; view?: string }) => {
     const q = new URLSearchParams()
     const k = o.kind ?? kind, l = o.level ?? level
     if (k) q.set('kind', k)
     if (l) q.set('level', l)
     if (site) q.set('site', site)
+    const v = o.view ?? (flat ? 'flat' : '')
+    if (v) q.set('view', v)
     return q.size ? `/audit?${q}` : '/audit'
   }
-  const chip = (on: boolean) => `rounded-lg border px-3 py-1.5 ${on ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`
 
   const sites = [
     ...(DEMO_SITE_LISTED ? [{ site: DEMO_SITE, name: 'Site mẫu (thử Áp dụng / Hoàn tác)' }] : []),
@@ -90,33 +106,40 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
     <>
       <h1 className="sr-only">Audit</h1>
       <Tabs active="results" />
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        {([['High', total.high, 'text-bad'], ['Medium', total.medium, 'text-warn'], ['Đọc dữ liệu', total.data, ''], ['SEO Audit', total.seo, ''], ['Sẽ tự sửa được', total.autoFixable, 'text-accent']] as const).map(([l, v, c]) => (
-          <div key={l} className="rounded-xl border border-line bg-card p-4">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-muted">{l}</div>
-            <div className={`tabular mt-1 text-2xl font-bold ${c}`}>{v}</div>
-          </div>
-        ))}
-      </div>
-
-      <div className="flex flex-wrap items-center gap-2 text-xs">
-        {KINDS.map(([v, l]) => <Link key={v} href={href({ kind: v })} className={chip(kind === v)}>{l} ({inKind(v).length})</Link>)}
-        <span className="mx-1 text-faint">|</span>
-        {LEVELS.map(([v, l]) => <Link key={v} href={href({ level: v })} className={chip(level === v)}>{l}</Link>)}
-        <form action="/audit" className="ml-auto flex gap-2">
-          {kind && <input type="hidden" name="kind" value={kind} />}
-          {level && <input type="hidden" name="level" value={level} />}
-          <select name="site" defaultValue={site} aria-label="Lọc theo web" className="rounded-lg border border-line bg-bg2 px-3 py-1.5">
-            <option value="">Mọi web</option>
-            {domains.map(d => <option key={d.hostname} value={d.hostname}>{d.displayName} · {d.hostname}</option>)}
-          </select>
-          <button className="rounded-lg bg-accent px-3 py-1.5 font-semibold text-white">Lọc</button>
-        </form>
+      <PageGuide here="audit" />
+      {/* Một khung lọc: loại (kèm số) ở trên, web, mức và cách xem ở dưới. */}
+      <div className="rounded-xl border border-line bg-card text-xs">
+        <div className="flex flex-wrap gap-x-1 border-b border-line px-2">
+          {KINDS.map(([v, l]) => (
+            <Link key={v} href={href({ kind: v })} className={`-mb-px flex items-center gap-2 border-b-2 px-3 py-3 ${kind === v ? 'border-accent font-semibold text-accent' : 'border-transparent text-muted hover:text-fg'}`}>
+              {l}<span className={`tabular rounded-full px-2 py-0.5 text-[11px] font-semibold ${kind === v ? 'bg-accent/15' : 'bg-line/70'}`}>{inKind(v).length}</span>
+            </Link>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <DomainSelect param="site" value={site} empty={`Tất cả ${domains.length} web`} options={domains.map(d => ({ value: d.hostname, label: `${d.displayName} · ${d.hostname}` }))} />
+          <Segments items={LEVELS.map(([v, l]) => ({
+            href: href({ level: v }), on: level === v,
+            label: v ? `${l} ${inKind(kind).filter(i => i.level === v).length}` : l,
+            cls: v === 'high' ? 'text-bad' : v === 'medium' ? 'text-warn' : 'text-muted',
+          }))} />
+          {!site && (
+            <div className="ml-auto">
+              <Segments items={[
+                { href: href({ view: '' }), on: !flat, label: 'Gộp theo web', cls: 'text-muted' },
+                { href: href({ view: 'flat' }), on: flat, label: 'Từng dòng', cls: 'text-muted' },
+              ]} />
+            </div>
+          )}
+        </div>
       </div>
 
       {kind === 'ai' && <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">Hệ thống chưa tự sửa lỗi nào. Đây là các lỗi tiêu đề, mô tả đã soạn được bản nháp và sẽ tự sửa được khi có kết nối vào web.</p>}
-      <p className="text-xs"><Link href="/audit?tab=rules" className="text-accent hover:underline">Xem bộ quy tắc ⓘ</Link></p>
-      <Panel><AuditList items={list} names={names} empty="Không có lỗi nào khớp bộ lọc." /></Panel>
+      <Panel>
+        {site || flat
+          ? <AuditList items={list} names={site ? undefined : names} empty="Không có lỗi nào khớp bộ lọc." />
+          : <AuditBySite items={list} names={names} />}
+      </Panel>
 
       {kind === 'seo' && (
       <>

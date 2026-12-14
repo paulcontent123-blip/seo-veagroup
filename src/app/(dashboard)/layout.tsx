@@ -31,8 +31,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const repo = await getRepo()
   const [kind, alerts, last, domains] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync(), repo.listDomains()])
-  // Số trên menu Audit: cảnh báo High đang mở mà người này chưa xem (AlertBadge lọc ở trình duyệt).
-  const urgent = alerts.filter(a => a.status === 'open' && a.severity !== 'medium')
+  // Số trên menu Alerts: mọi cảnh báo đang mở; đỏ nếu mà người này chưa xem (AlertBadge lọc ở trình duyệt).
+  const urgent = alerts.filter(a => a.status !== 'resolved')
   const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
   return (
@@ -48,11 +48,12 @@ export default async function DashboardLayout({ children }: { children: React.Re
           </p>
         )}
         <main className="mx-auto max-w-7xl space-y-4 p-4 md:p-6">
-          {children}
-          <p className="pt-2 text-center text-[11px] text-muted">
+          {/* Đặt đầu trang: người xem biết số liệu mới đến đâu trước khi đọc số. */}
+          <p className="text-right text-[11px] text-muted">
             Dữ liệu đến ngày {fmtDate(repo.dataEnd())} (Search Console trễ khoảng 3 ngày)
             {last ? ` · đồng bộ lần cuối ${fmtDateTime(last)}` : ' · chưa có lần đồng bộ nào'}
           </p>
+          {children}
         </main>
       </div>
     </div>

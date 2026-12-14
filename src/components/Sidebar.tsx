@@ -9,7 +9,7 @@ import { TASKS_ENABLED } from '@/lib/features'
 const item = (href: string, label: string, ico: string) => ({ href, label, ico })
 
 const SECTIONS = [
-  { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), ...(TASKS_ENABLED ? [item('/alerts', 'Alerts', '⚡')] : []), ...(TASKS_ENABLED ? [item('/tasks', 'Việc cần làm', '☑')] : [])] },
+  { title: 'Tổng quan', items: [item('/', 'Overview', '◈'), item('/alerts', 'Alerts', '⚡'), ...(TASKS_ENABLED ? [item('/tasks', 'Việc cần làm', '☑')] : [])] },
   {
     title: 'Domains',
     items: [item('/domains', 'Tất cả', '⊞'),
@@ -61,7 +61,7 @@ export function Sidebar({ domainCount, urgentAlerts, taskCount, userLabel, isAdm
               >
                 <span className="w-4 text-center text-sm">{i.ico}</span>
                 <span className="flex-1 truncate">{i.href === '/domains' ? `${i.label} (${domainCount})` : i.label}</span>
-                {i.href === '/audit' && <AlertBadge alerts={urgentAlerts} user={userLabel} />}
+                {i.href === '/alerts' && <AlertBadge alerts={urgentAlerts} user={userLabel} />}
                 {i.href === '/tasks' && taskCount > 0 && (
                   <span className="rounded-full bg-accent px-1.5 text-[10px] font-bold text-white" title="Việc đang mở của bạn">{taskCount}</span>
                 )}

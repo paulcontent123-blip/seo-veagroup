@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { collectAudit, countAudit, type AuditInput } from '../audit/issues'
+import { collectAudit, countAudit, type AuditInput, type AuditItem } from '../audit/issues'
+import { groupBySite } from '@/components/AuditBySite'
 import type { Issue, IssueCode, IssueSeverity } from '../seo/rules'
 import type { AlertRow, Severity } from '../types'
 import type { DomainRow } from '../views'
@@ -64,5 +65,13 @@ describe('gom lỗi audit', () => {
   it('cảnh báo Critical thành High, Medium giữ Medium', () => {
     expect(run({ alerts: [alert('click_drop', 'critical')] })[0].level).toBe('high')
     expect(run({ alerts: [alert('slow_response', 'medium')] })[0].level).toBe('medium')
+  })
+})
+
+describe('gộp theo web', () => {
+  it('web nhiều High đứng trước, rồi nhiều Medium', () => {
+    const item = (hostname: string, level: 'high' | 'medium') => ({ hostname, level }) as AuditItem
+    const out = groupBySite([item('a', 'medium'), item('a', 'medium'), item('b', 'high'), item('c', 'medium')], new Map())
+    expect(out.map(g => [g.hostname, g.count.high, g.count.medium])).toEqual([['b', 1, 0], ['a', 0, 2], ['c', 0, 1]])
   })
 })
