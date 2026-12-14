@@ -75,27 +75,32 @@ async function loadChecks(sb: SupabaseClient, site?: string): Promise<Map<string
 }
 
 /** Trang đã quét kèm dữ kiện cấp website, để truyền vào findIssues. */
-export async function loadAudit(sb: SupabaseClient, site?: string) {
-  const [rows, checks] = await Promise.all([loadPages(sb, site), loadChecks(sb, site)])
+export async function loadAudit(sb: SupabaseClient, site?: string, opts: { text?: boolean } = {}) {
+  const [rows, checks] = await Promise.all([loadPages(sb, site, opts.text ?? true), loadChecks(sb, site)])
   for (const r of rows) r.page.extra = checks.get(r.site)?.pages?.[r.page.url]
   return { rows, siteChecks: new Map([...checks].map(([k, v]) => [k, v.site ?? null])) }
 }
 
-async function loadPages(sb: SupabaseClient, site?: string): Promise<{ site: string; page: PageData }[]> {
+/** Cột đủ cho việc tìm lỗi; `text_sample` (đoạn chữ của trang) chỉ cần khi soạn bản nháp đề xuất. */
+const PAGE_COLS = 'site, url, path, status, error, title, description, h1, canonical, robots, og_title, has_og_image, jsonld, images, images_no_alt'
+
+async function loadPages(sb: SupabaseClient, site: string | undefined, text: boolean): Promise<{ site: string; page: PageData }[]> {
   const out: { site: string; page: PageData }[] = []
   for (let from = 0; ; from += 1000) {
-    let q = sb.from('seo_pages').select('*').order('site').order('url').range(from, from + 999)
+    let q = sb.from('seo_pages').select(text ? `${PAGE_COLS}, text_sample` : PAGE_COLS).order('site').order('url').range(from, from + 999)
     if (site) q = q.eq('site', site)
     const { data, error } = await q
     if (error) throw new Error(error.message)
-    for (const r of data ?? []) out.push({ site: r.site as string, page: fromRow(r) })
+    for (const r of (data ?? []) as unknown as { site: string }[]) out.push({ site: r.site, page: fromRow(r) })
     if (!data || data.length < 1000) return out
   }
 }
 
 /** Lượt quét gần nhất của từng site. */
-export async function loadLatestScans(sb: SupabaseClient): Promise<Map<string, ScanRow>> {
-  const { data, error } = await sb.from('seo_scans').select('site, started_at, status, pages, notes, error').order('started_at', { ascending: false }).limit(300)
+export async function loadLatestScans(sb: SupabaseClient, site?: string): Promise<Map<string, ScanRow>> {
+  let q = sb.from('seo_scans').select('site, started_at, status, pages, notes, error').order('started_at', { ascending: false }).limit(site ? 1 : 300)
+  if (site) q = q.eq('site', site)
+  const { data, error } = await q
   if (error) throw new Error(error.message)
   const out = new Map<string, ScanRow>()
   for (const r of data ?? []) if (!out.has(r.site as string)) out.set(r.site as string, scanRow(r))

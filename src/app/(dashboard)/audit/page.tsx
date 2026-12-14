@@ -42,7 +42,7 @@ export default async function AuditPage({ searchParams }: { searchParams: Promis
       </>
     )
   }
-  const [me, domains, scans, audit] = await Promise.all([getSessionProfile(), repo.listDomains(), loadLatestScans(sb), loadAudit(sb)])
+  const [me, domains, scans, audit] = await Promise.all([getSessionProfile(), repo.listDomains(), loadLatestScans(sb), loadAudit(sb, undefined, { text: false })])
   const isAdmin = me?.role === 'admin'
 
   const sites = [

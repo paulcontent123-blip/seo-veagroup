@@ -12,6 +12,10 @@ export interface Repo {
   ga4Daily(from: string, to: string, hostname?: string): Promise<Ga4Day[]>
   /** `days`: số ngày gần nhất (mặc định 3, đủ cho luật cảnh báo). */
   uptime(hostname?: string, days?: number): Promise<UptimeCheck[]>
+  /** Lần đo mới nhất của từng domain trong `days` ngày; `okOnly`: chỉ tính lần đo thành công. */
+  lastChecks(days: number, okOnly?: boolean): Promise<Map<string, UptimeCheck>>
+  /** Tối đa `limit` lần đo gần nhất của một domain (30 ngày), cũ trước mới sau. */
+  recentUptime(hostname: string, limit: number): Promise<UptimeCheck[]>
   /** Mặc định chỉ cảnh báo đang hoạt động (open, acked). */
   alerts(statuses?: AlertStatus[]): Promise<AlertRow[]>
   alertById(id: string): Promise<AlertRow | null>

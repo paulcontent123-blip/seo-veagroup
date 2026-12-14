@@ -34,7 +34,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
 
   const sb = await createClient()
   const [me, scans, audit, overrides] = await Promise.all([
-    getSessionProfile(), loadLatestScans(sb), loadAudit(sb, site),
+    getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site),
     isDemo ? sb.from('seo_overrides').select('id, path, field, value, original, applied_at').eq('status', 'applied').order('applied_at', { ascending: false }) : Promise.resolve({ data: [] }),
   ])
   const isAdmin = me?.role === 'admin'

@@ -1,4 +1,5 @@
 import 'server-only'
+import { cache } from 'react'
 import { createClient } from '../supabase/server'
 import type { Role, Status } from './rules'
 
@@ -10,8 +11,8 @@ export interface SessionProfile {
   mustChangePassword: boolean
 }
 
-/** Phiên hiện tại kèm hồ sơ (đọc bằng phiên của chính người dùng, RLS cho phép đọc dòng của mình). */
-export async function getSessionProfile(): Promise<SessionProfile | null> {
+/** Phiên hiện tại kèm hồ sơ (đọc bằng phiên của chính người dùng, RLS cho phép đọc dòng của mình). Mỗi lần mở trang chỉ hỏi một lần. */
+export const getSessionProfile = cache(async (): Promise<SessionProfile | null> => {
   const sb = await createClient()
   const { data: { user } } = await sb.auth.getUser() // xác thực với server Supabase
   if (!user) return null
@@ -24,7 +25,7 @@ export async function getSessionProfile(): Promise<SessionProfile | null> {
     status: data.status as Status,
     mustChangePassword: Boolean(data.must_change_password),
   }
-}
+})
 
 /** Dùng ở đầu mọi server action quản trị. Không dựa vào việc ẩn nút trên giao diện. */
 export async function requireAdmin(): Promise<{ ok: true; me: SessionProfile } | { ok: false; error: string }> {

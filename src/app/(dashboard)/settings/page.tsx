@@ -49,25 +49,27 @@ export default async function SettingsPage() {
   const mapping: Record<string, string[]> = {}
   let googleEmail: string | null = null
   let live = false
-  const allDomains = await (await getRepo()).listDomains()
+  const repo = await getRepo()
+  const listed = repo.listDomains()
   if (isAdmin) {
     const sb = await createClient()
-    const repo = await getRepo()
-    const [g, d, r, rows] = await Promise.all([
+    const [g, d, r, rows, emailSetting, keyEmail, mode, links] = await Promise.all([
       sb.from('domain_groups').select('id, name').order('sort_order'),
       sb.from('domains').select('id, hostname, display_name, group_id, gsc_site_url, deployed_override, status').order('hostname'),
       sb.from('alert_rules').select('type, params, enabled'),
       loadDomainRows(repo, parsePeriod({}, repo.dataEnd())),
+      loadEmailSetting(sb),
+      // Chỉ lấy email của service account để hiển thị; khóa không rời máy chủ. Chưa áp migration thì coi như chưa kết nối.
+      loadServiceAccount(createAdminClient()).then(a => a?.client_email ?? null).catch(() => null),
+      loadMode(sb),
+      sb.from('ga4_property_domains').select('ga4_properties(property_id), domains(hostname)'),
     ])
-    if (g.error || d.error) throw new Error((g.error ?? d.error)!.message)
+    if (g.error || d.error || links.error) throw new Error((g.error ?? d.error ?? links.error)!.message)
     groups = (g.data ?? []) as { id: string; name: string }[]
     ruleRows = (r.data ?? []) as AlertRuleRow[]
-    email = await loadEmailSetting(sb)
-    // Chỉ lấy email của service account để hiển thị; khóa không rời máy chủ. Chưa áp migration thì coi như chưa kết nối.
-    googleEmail = await loadServiceAccount(createAdminClient()).then(a => a?.client_email ?? null).catch(() => null)
-    live = (await loadMode(sb)) === 'live'
-    const links = await sb.from('ga4_property_domains').select('ga4_properties(property_id), domains(hostname)')
-    if (links.error) throw new Error(links.error.message)
+    email = emailSetting
+    googleEmail = keyEmail
+    live = mode === 'live'
     for (const l of links.data ?? []) {
       const pid = (l.ga4_properties as unknown as { property_id: string } | null)?.property_id
       const host = (l.domains as unknown as { hostname: string } | null)?.hostname
@@ -85,6 +87,7 @@ export default async function SettingsPage() {
     })
   }
 
+  const allDomains = await listed
   const { params } = buildAlertConfig(ruleRows)
   const thresholds = {
     clickHigh: params.click_drop.high_pct, clickCritical: params.click_drop.critical_pct, positionDiff: params.position_drop.min_diff,

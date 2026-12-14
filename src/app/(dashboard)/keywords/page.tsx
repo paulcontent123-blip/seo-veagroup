@@ -58,11 +58,16 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   const sp = await searchParams
   const repo = await getRepo()
   const end = repo.dataEnd()
-  const me = repo.tasksSupported ? await getSessionProfile() : null
+  const [me, rows, uptime, lastOf, lastOk] = await Promise.all([
+    repo.tasksSupported ? getSessionProfile() : null,
+    loadDomainRows(repo, parsePeriod({}, end)),
+    repo.uptime(undefined, 1),        // 24 ô giờ chỉ cần 1 ngày
+    repo.lastChecks(30),
+    repo.lastChecks(30, true),
+  ])
   const isAdmin = me?.role === 'admin' && me.status === 'active'
   const canCreate = TASKS_ENABLED && isAdmin
 
-  const [rows, uptime] = await Promise.all([loadDomainRows(repo, parsePeriod({}, end)), repo.uptime(undefined, 30)])
   const withData = rows.filter(r => r.hasData)
   const options = withData.map(r => ({ value: r.domain.hostname, label: r.domain.displayName }))
 
@@ -79,7 +84,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
     if (list) list.push(u)
     else checksOf.set(u.hostname, [u])
   }
-  const monitored = rows.filter(r => r.hasData || r.sessions !== null || checksOf.get(r.domain.hostname)?.some(u => u.ok))
+  const monitored = rows.filter(r => r.hasData || r.sessions !== null || lastOk.has(r.domain.hostname))
   const now = Date.now()
 
   const selected = withData.find(r => r.domain.hostname === one(sp.domain))
@@ -119,7 +124,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
         <div className="grid gap-3 p-4 sm:grid-cols-[repeat(auto-fill,minmax(240px,1fr))]">
           {monitored.map(r => {
             const checks = checksOf.get(r.domain.hostname) ?? []
-            const last = checks.at(-1)
+            const last = lastOf.get(r.domain.hostname)
             const bars = hourlyBars(checks, now)
             const speed = last ? speedOf(last.ok, last.responseMs) : null
             return (

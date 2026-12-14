@@ -29,6 +29,11 @@ export function createMemoryRepo(now = new Date()): Repo {
       (hostname ? [hostname] : hosts).flatMap(h => generateGa4Daily(h, from, to, end)),
     uptime: async (hostname, days = 3) =>
       (hostname ? [hostname] : hosts).flatMap(h => generateUptime(h, now, days)),
+    lastChecks: async (days, okOnly) => new Map(hosts.flatMap(h => {
+      const last = generateUptime(h, now, days).filter(c => !okOnly || c.ok).at(-1)
+      return last ? [[h, last] as const] : []
+    })),
+    recentUptime: async (hostname, limit) => generateUptime(hostname, now, 30).slice(-limit),
     tasksSupported: false,
     tasks: async () => [],
     openTaskCount: async () => 0,

@@ -26,9 +26,11 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
   const sev = one(sp.sev)
 
   const repo = await getRepo()
-  const me = repo.tasksSupported ? await getSessionProfile() : null
+  const [me, all] = await Promise.all([
+    repo.tasksSupported ? getSessionProfile() : null,
+    repo.alerts(['open', 'acked', 'resolved']),
+  ])
   const canAct = me?.role === 'admin' && me.status === 'active'
-  const all = await repo.alerts(['open', 'acked', 'resolved'])
   // Ẩn xử lý cảnh báo: như demo, chỉ một danh sách cảnh báo còn hiệu lực.
   const inTab = all.filter(a => (TASKS_ENABLED ? a.status === tab : a.status !== 'resolved'))
   const list = sev ? inTab.filter(a => a.severity === (sev as Severity)) : inTab

@@ -40,25 +40,36 @@ export default async function DomainDetailPage({ params, searchParams }: { param
 
   const sp = await searchParams
   const alertParam = Array.isArray(sp.alert) ? sp.alert[0] : sp.alert
-  const alertCtx = alertParam ? await repo.alertById(alertParam) : null
+  const [alertCtx, me] = await Promise.all([
+    alertParam ? repo.alertById(alertParam) : null,
+    repo.tasksSupported ? getSessionProfile() : null,
+  ])
   const ctx = alertCtx && alertCtx.hostname === hostname ? alertCtx : null
   const kwEnd = ctx?.periodEnd && ctx.periodEnd < end ? ctx.periodEnd : end
-  const me = repo.tasksSupported ? await getSessionProfile() : null
   const isAdmin = me?.role === 'admin' && me.status === 'active'
 
-  const [gsc, queries, ga4, uptime, alerts, kwRows, tasks] = await Promise.all([
+  const queriesP = repo.gscQueries(hostname, period.from, period.to)
+  // Bảng tăng/giảm từ khóa cần 14 ngày tới kwEnd: thường nằm sẵn trong kỳ đang xem, khi đó không đọc lại.
+  const kwFrom = addDays(kwEnd, -13)
+  const kwRowsP = kwFrom >= period.from && kwEnd <= period.to
+    ? queriesP.then(rows => rows.filter(r => r.date >= kwFrom && r.date <= kwEnd))
+    : repo.gscQueries(hostname, kwFrom, kwEnd)
+
+  const [gsc, queries, ga4, uptime, alerts, kwRows, tasks, source, audit] = await Promise.all([
     repo.gscDaily(prevP.from < chartFrom ? prevP.from : chartFrom, end, hostname),
-    repo.gscQueries(hostname, period.from, period.to),
+    queriesP,
     repo.ga4Daily(prevP.from, period.to, hostname),
-    repo.uptime(hostname, 30),
+    repo.recentUptime(hostname, 10),
     repo.alerts().then(a => a.filter(x => x.hostname === hostname)),
-    repo.gscQueries(hostname, addDays(kwEnd, -13), kwEnd),
+    kwRowsP,
     TASKS_ENABLED ? repo.tasks({ hostname }) : Promise.resolve([]),
+    repo.sourceKind(),
+    supabaseConfigured() ? createClient().then(sb => loadAudit(sb, hostname)) : null,
   ])
   const measurements = await loadMeasurements(repo, tasks)
   const kwMoves = keywordDiff(kwRows, kwEnd)
   const today = new Date().toISOString().slice(0, 10)
-  const sourceMock = (await repo.sourceKind()) === 'mock'
+  const sourceMock = source === 'mock'
   const daily = sumByDate(inRange(gsc, addDays(end, -89), end)).map(r => ({ date: r.date, clicks: r.clicks }))
   const band = ctx?.periodStart && ctx.periodEnd ? { from: ctx.periodStart, to: ctx.periodEnd, label: 'Kỳ cảnh báo' } : undefined
   const prevBand = band ? (() => { const len = Math.round((Date.parse(band.to) - Date.parse(band.from)) / 86400000) + 1; return { from: addDays(band.from, -len), to: addDays(band.from, -1), label: 'Kỳ trước' } })() : undefined
@@ -70,7 +81,6 @@ export default async function DomainDetailPage({ params, searchParams }: { param
   const monthly = sumByMonth(sumByDate(inRange(gsc, chartFrom, end)))
   const actions = buildSeoActions(hostname, cur)
   const baseInsight = buildInsight({ hostname, name: domain.displayName, groupSlug: domain.groupSlug, cur, prev, queries: aggregateQueries(queries, 200), alerts })
-  const audit = supabaseConfigured() ? await loadAudit(await createClient(), hostname) : null
   // Nhận xét kèm kết quả quét trang thật. Email service account chỉ đọc cho Admin khi domain chưa có số.
   const insight = audit
     ? enrichInsight(baseInsight, {
@@ -215,7 +225,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
           {uptime.length === 0 ? <p className="p-4 text-sm text-muted">Chưa có lần kiểm tra nào.</p> : (
             <table className="tabular w-full text-[13px]">
               <tbody>
-                {[...uptime].reverse().slice(0, 10).map((u, i) => (
+                {[...uptime].reverse().map((u, i) => (
                   <tr key={i} className="border-b border-line/60 last:border-0">
                     <td className="px-4 py-1.5 text-xs text-muted">{fmtDateTime(u.checkedAt)}</td>
                     <td className={`px-3 py-1.5 font-semibold ${u.ok ? 'text-ok' : 'text-bad'}`}>{u.ok ? 'Sống' : 'Lỗi'}{u.statusCode ? ` · ${u.statusCode}` : ''}</td>

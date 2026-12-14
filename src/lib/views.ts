@@ -18,22 +18,22 @@ export interface DomainRow {
   unreachable: boolean
 }
 
-export async function loadDomainRows(repo: Repo, period: Period): Promise<DomainRow[]> {
+/** `span`: khoảng rộng hơn mà trang cũng cần (biểu đồ), để số liệu chỉ đọc một lần cho cả hai. */
+export async function loadDomainRows(repo: Repo, period: Period, span?: { from: string; to: string }): Promise<DomainRow[]> {
   const prev = previousPeriod(period.from, period.to)
-  const [domains, gsc, uptime, ga4] = await Promise.all([
+  const [domains, gsc, lastOf, ga4] = await Promise.all([
     repo.listDomains(),
-    repo.gscDaily(prev.from, period.to),
-    repo.uptime(undefined, 30),   // 30 ngày để trạng thái không mất khi lâu chưa kiểm tra
-    repo.ga4Daily(period.from, period.to),
+    repo.gscDaily(span?.from ?? prev.from, span?.to ?? period.to),
+    repo.lastChecks(30),   // 30 ngày để trạng thái không mất khi lâu chưa kiểm tra
+    repo.ga4Daily(span?.from ?? period.from, span?.to ?? period.to),
   ])
   const sessionsOf = new Map<string, number>()
-  for (const r of ga4) sessionsOf.set(r.hostname, (sessionsOf.get(r.hostname) ?? 0) + r.sessions)
+  for (const r of inRange(ga4, period.from, period.to)) sessionsOf.set(r.hostname, (sessionsOf.get(r.hostname) ?? 0) + r.sessions)
   return domains.map(domain => {
     const mine = gsc.filter(r => r.hostname === domain.hostname)
     const cur = summarize(inRange(mine, period.from, period.to))
     const pv = summarize(inRange(mine, prev.from, prev.to))
-    const checks = uptime.filter(u => u.hostname === domain.hostname)
-    const last = checks.length ? checks[checks.length - 1] : null
+    const last = lastOf.get(domain.hostname) ?? null
     const hasData = cur.days > 0
     return {
       domain, cur, prev: pv, hasData,

@@ -14,8 +14,19 @@ type SP = Promise<Record<string, string | string[] | undefined>>
 export default async function OverviewPage({ searchParams }: { searchParams: SP }) {
   const repo = await getRepo()
   const period = parsePeriod(await searchParams, repo.dataEnd())
-  const rows = await loadDomainRows(repo, period)
-  const alerts = await repo.alerts()
+  // Biểu đồ 6 tháng gần nhất: từ ngày 1 của tháng cách đây 5 tháng
+  const end = repo.dataEnd()
+  const d = new Date(end + 'T00:00:00Z')
+  const chartFrom = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5, 1)).toISOString().slice(0, 10)
+  // Một khoảng phủ cả biểu đồ, kỳ đang chọn và kỳ liền trước: GSC và GA4 mỗi thứ chỉ đọc một lần.
+  const prevPeriod = previousPeriod(period.from, period.to)
+  const span = { from: prevPeriod.from < chartFrom ? prevPeriod.from : chartFrom, to: period.to > end ? period.to : end }
+  const [rows, alerts, gsc, ga4] = await Promise.all([
+    loadDomainRows(repo, period, span),
+    repo.alerts(),
+    repo.gscDaily(span.from, span.to),
+    repo.ga4Daily(span.from, span.to),
+  ])
 
   // Tổng toàn hệ thống: cộng clicks/impr. Vị trí = trung bình có trọng số theo impr.
   const withData = rows.filter(r => r.hasData)
@@ -27,15 +38,9 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
   }
   const cur = sum('cur'), prev = sum('prev')
 
-  // Biểu đồ 6 tháng gần nhất: từ ngày 1 của tháng cách đây 5 tháng
-  const end = repo.dataEnd()
-  const d = new Date(end + 'T00:00:00Z')
-  const chartFrom = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() - 5, 1)).toISOString().slice(0, 10)
-  const monthly = sumByMonth(sumByDate(await repo.gscDaily(chartFrom, end)))
+  const monthly = sumByMonth(sumByDate(inRange(gsc, chartFrom, end)))
 
   // Traffic (sessions GA4): biểu đồ 6 tháng và so với kỳ liền trước.
-  const prevPeriod = previousPeriod(period.from, period.to)
-  const ga4 = await repo.ga4Daily(prevPeriod.from < chartFrom ? prevPeriod.from : chartFrom, end)
   const totalSessions = (from: string, to: string) => inRange(ga4, from, to).reduce((n, r) => n + r.sessions, 0)
   const sessions = totalSessions(period.from, period.to)
   const prevSessions = totalSessions(prevPeriod.from, prevPeriod.to)

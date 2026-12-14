@@ -35,9 +35,13 @@ export async function middleware(request: NextRequest) {
     },
   })
 
-  // getUser() xác thực với server Supabase (không tin cookie như getSession)
-  const { data: { user } } = await supabase.auth.getUser()
   const isPublic = PUBLIC.some(p => request.nextUrl.pathname.startsWith(p))
+  // Trang thường: getClaims() kiểm chữ ký phiên ngay tại chỗ (khóa ES256), không gọi máy chủ Auth ở mỗi yêu cầu.
+  // Phiên bị thu hồi vẫn bị chặn vì layout và mọi thao tác ghi dùng getUser().
+  // Trang đăng nhập phải hỏi máy chủ, nếu không phiên đã thu hồi sẽ bị đá qua lại giữa "/" và "/login".
+  const user = isPublic
+    ? (await supabase.auth.getUser()).data.user
+    : (await supabase.auth.getClaims()).data?.claims
 
   if (!user && !isPublic) {
     const to = request.nextUrl.clone()
