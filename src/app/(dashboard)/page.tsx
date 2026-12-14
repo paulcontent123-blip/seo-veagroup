@@ -1,9 +1,11 @@
 import { AutoPrint } from '@/components/AutoPrint'
 import Link from 'next/link'
 import { BarChart } from '@/components/BarChart'
+import { AuditList } from '@/components/AuditList'
 import { DomainTable } from '@/components/DomainTable'
-import { Kpi, Panel, PeriodPicker, SeverityBadge } from '@/components/ui'
+import { Kpi, Panel, PeriodPicker } from '@/components/ui'
 import { inRange, pctChange, previousPeriod, sumByDate, sumByMonth } from '@/lib/aggregate'
+import { collectAudit } from '@/lib/audit/issues'
 import { fmtNum, fmtPct, fmtPos } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
@@ -21,12 +23,16 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
   // Một khoảng phủ cả biểu đồ, kỳ đang chọn và kỳ liền trước: GSC và GA4 mỗi thứ chỉ đọc một lần.
   const prevPeriod = previousPeriod(period.from, period.to)
   const span = { from: prevPeriod.from < chartFrom ? prevPeriod.from : chartFrom, to: period.to > end ? period.to : end }
-  const [rows, alerts, gsc, ga4] = await Promise.all([
+  const [rows, rows28, alerts, gsc, ga4] = await Promise.all([
     loadDomainRows(repo, period, span),
+    loadDomainRows(repo, parsePeriod({}, end)),   // trang Audit tính trên 28 ngày: dùng cùng kỳ để số khớp
     repo.alerts(),
     repo.gscDaily(span.from, span.to),
     repo.ga4Daily(span.from, span.to),
   ])
+
+  // Chỉ lỗi từ số liệu (đã đọc sẵn); lỗi quét trang xem ở trang Audit.
+  const urgent = collectAudit({ rows: rows28, alerts, scans: new Map(), dataEnd: end }).filter(i => i.level === 'high')
 
   // Tổng toàn hệ thống: cộng clicks/impr. Vị trí = trung bình có trọng số theo impr.
   const withData = rows.filter(r => r.hasData)
@@ -88,22 +94,8 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
         <DomainTable rows={top} />
       </Panel>
 
-      <Panel title="Cảnh báo gần đây" action={<Link href="/alerts" className="text-xs text-accent hover:underline">Xem tất cả →</Link>}>
-        {alerts.length === 0 ? (
-          <p className="p-6 text-center text-sm text-muted">Không có cảnh báo nào đang mở.</p>
-        ) : (
-          <ul>
-            {alerts.slice(0, 3).map(a => (
-              <li key={a.id} className="flex items-start gap-3 border-b border-line/60 px-4 py-3 last:border-0">
-                <SeverityBadge s={a.severity} />
-                <div className="min-w-0">
-                  <Link href={`/domains/${a.hostname}`} className="text-sm font-semibold hover:text-accent">{a.hostname}</Link>
-                  <p className="text-xs text-muted">{a.message}</p>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
+      <Panel title="Việc gấp (High)" action={<Link href="/audit?level=high" className="text-xs text-accent hover:underline">Xem tất cả →</Link>}>
+        <AuditList items={urgent.slice(0, 5)} names={new Map(rows.map(r => [r.domain.hostname, r.domain.displayName]))} empty="Không có lỗi High nào từ số liệu." />
       </Panel>
     </>
   )

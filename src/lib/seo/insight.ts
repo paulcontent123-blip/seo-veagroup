@@ -46,7 +46,7 @@ export function enrichInsight(base: Insight, ctx: AuditContext): Insight {
   const summary = [...base.summary]
   if (ctx.pages.length) {
     const c = countBySeverity(findIssues(ctx.pages, ctx.site))
-    summary.push(`SEO Audit đã quét ${ctx.pages.length} trang: ${c.high} lỗi mức cao, ${c.medium} mức vừa, ${c.low} mức thấp.`)
+    summary.push(`SEO Audit đã quét ${ctx.pages.length} trang (tính theo từng trang: ${c.high} lỗi High, ${c.medium + c.low} Medium).`)
   }
 
   const audit: InsightItem[] = ctx.pages.length ? auditItems(ctx.pages, ctx.site)

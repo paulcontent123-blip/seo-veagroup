@@ -11,7 +11,7 @@ const subscribe = (onChange: () => void) => {
 }
 const read = (key: string) => { try { return localStorage.getItem(key) ?? '[]' } catch { return '[]' } }
 
-/** Số cảnh báo CHƯA XEM cạnh mục Alerts. Mở trang Alerts là coi như đã xem. */
+/** Số cảnh báo High CHƯA XEM cạnh mục Audit. Mở trang Audit là coi như đã xem. */
 export function AlertBadge({ alerts, user }: { alerts: BadgeAlert[]; user: string }) {
   const key = `vea-seen-alerts:${user}`
   const path = usePathname()
@@ -19,7 +19,7 @@ export function AlertBadge({ alerts, user }: { alerts: BadgeAlert[]; user: strin
   const raw = useSyncExternalStore(subscribe, () => read(key), () => null)
 
   useEffect(() => {
-    if (path !== '/alerts') return
+    if (path !== '/audit') return
     const next = JSON.stringify(alerts.map(alertKey))
     if (read(key) === next) return
     try { localStorage.setItem(key, next) } catch { return }
@@ -30,8 +30,8 @@ export function AlertBadge({ alerts, user }: { alerts: BadgeAlert[]; user: strin
   const unseen = unseenAlerts(alerts, parseSeen(raw))
   if (!unseen.length) return null
   return (
-    <span className={`rounded-full px-1.5 text-[10px] font-bold text-white ${unseen.some(a => a.severity === 'critical') ? 'bg-bad' : 'bg-warn'}`}
-      title={`${unseen.length} cảnh báo Critical/High chưa xem`}>
+    <span className={`rounded-full px-1.5 text-[10px] font-bold text-white bg-bad`}
+      title={`${unseen.length} cảnh báo High chưa xem`}>
       {unseen.length}
     </span>
   )

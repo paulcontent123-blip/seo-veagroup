@@ -8,7 +8,7 @@ const row = (name: string, o: { clicks?: number; sessions?: number | null; hasDa
   const sum = { days: o.hasData ? 28 : 0, clicks: o.clicks ?? 0, impressions: 0, ctr: 0, position: 0 }
   return {
     domain: { hostname: `${name}.vn`, displayName: name, groupSlug: 'g', groupName: 'G', deployedOverride: null },
-    cur: sum, prev: sum, clicksDelta: null, hasData: o.hasData ?? false, sessions: o.sessions ?? null,
+    cur: sum, prev: sum, clicksDelta: null, hasData: o.hasData ?? false, sessions: o.sessions ?? null, users: null,
     deployed: false, unreachable: o.unreachable ?? false,
   }
 }

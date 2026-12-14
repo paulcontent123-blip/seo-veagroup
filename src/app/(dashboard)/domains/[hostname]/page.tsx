@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { AuditList } from '@/components/AuditList'
 import { BarChart } from '@/components/BarChart'
 import { DailyChart } from '@/components/DailyChart'
 import { DueLabel, MeasurementView, TaskStatusBadge } from '@/components/tasks'
@@ -9,6 +10,7 @@ import { keywordDiff } from '@/lib/tasks/keyword-diff'
 import { loadMeasurements } from '@/lib/tasks/load'
 import { getSessionProfile } from '@/lib/users/session'
 import { aggregateQueries, inRange, pctChange, previousPeriod, sumByDate, sumByMonth, summarize } from '@/lib/aggregate'
+import { loadAuditItems } from '@/lib/audit/load'
 import { fmtDate, fmtDuration, fmtNum, fmtPct, fmtPos, fmtDateTime } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { TASKS_ENABLED } from '@/lib/features'
@@ -19,7 +21,6 @@ import { enrichInsight } from '@/lib/seo/insight'
 import { loadAudit } from '@/lib/seo/store'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient, supabaseConfigured } from '@/lib/supabase/server'
-import { buildSeoActions } from '@/lib/rules/seo-actions'
 import { isDeployed } from '@/lib/rules/deployed'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
@@ -55,7 +56,13 @@ export default async function DomainDetailPage({ params, searchParams }: { param
     ? queriesP.then(rows => rows.filter(r => r.date >= kwFrom && r.date <= kwEnd))
     : repo.gscQueries(hostname, kwFrom, kwEnd)
 
-  const [gsc, queries, ga4, uptime, alerts, kwRows, tasks, source, audit] = await Promise.all([
+  const sbP = supabaseConfigured() ? createClient() : null
+  const auditP = sbP ? sbP.then(sb => loadAudit(sb, hostname)) : null
+  const issuesP = sbP
+    ? sbP.then(sb => loadAuditItems(repo, sb, { hostname, scanned: auditP! }))
+    : loadAuditItems(repo, null, { hostname })
+
+  const [gsc, queries, ga4, uptime, alerts, kwRows, tasks, source, audit, issues] = await Promise.all([
     repo.gscDaily(prevP.from < chartFrom ? prevP.from : chartFrom, end, hostname),
     queriesP,
     repo.ga4Daily(prevP.from, period.to, hostname),
@@ -64,7 +71,8 @@ export default async function DomainDetailPage({ params, searchParams }: { param
     kwRowsP,
     TASKS_ENABLED ? repo.tasks({ hostname }) : Promise.resolve([]),
     repo.sourceKind(),
-    supabaseConfigured() ? createClient().then(sb => loadAudit(sb, hostname)) : null,
+    auditP,
+    issuesP,
   ])
   const measurements = await loadMeasurements(repo, tasks)
   const kwMoves = keywordDiff(kwRows, kwEnd)
@@ -79,7 +87,6 @@ export default async function DomainDetailPage({ params, searchParams }: { param
   const hasData = cur.days > 0
   const topQueries = aggregateQueries(queries, 20)
   const monthly = sumByMonth(sumByDate(inRange(gsc, chartFrom, end)))
-  const actions = buildSeoActions(hostname, cur)
   const baseInsight = buildInsight({ hostname, name: domain.displayName, groupSlug: domain.groupSlug, cur, prev, queries: aggregateQueries(queries, 200), alerts })
   // Nhận xét kèm kết quả quét trang thật. Email service account chỉ đọc cho Admin khi domain chưa có số.
   const insight = audit
@@ -128,7 +135,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
             <b>Cảnh báo {ctx.type}</b>
             {ctx.periodStart && ctx.periodEnd && <span className="text-muted">· {fmtDate(ctx.periodStart)} đến {fmtDate(ctx.periodEnd)}</span>}
             <span className="text-muted">· {ctx.status === 'open' ? 'đang mở' : ctx.status === 'acked' ? 'đã xác nhận' : 'đã đóng'}</span>
-            <Link href="/alerts" className="ml-auto text-xs text-muted hover:text-fg">← Về danh sách cảnh báo</Link>
+            <Link href="/audit?kind=data" className="ml-auto text-xs text-muted hover:text-fg">← Về Audit</Link>
           </div>
           <p className="mt-1 text-xs text-muted">{ctx.message}</p>
         </div>
@@ -163,6 +170,11 @@ export default async function DomainDetailPage({ params, searchParams }: { param
           <Kpi label="Thời gian TB / session" value={fmtDuration(ga.dur / ga.sessions)} />
         </div>
       )}
+
+      <Panel title={`Audit của web này (${issues.length})`} sub="Cùng danh sách với trang Audit, tính trên 28 ngày gần nhất"
+        action={<Link href={`/audit?site=${hostname}`} className="text-xs text-accent hover:underline">Mở trong Audit →</Link>}>
+        <AuditList items={issues} empty="Không có lỗi nào." />
+      </Panel>
 
       <InsightPanel title={domain.displayName} insight={insight} />
 
@@ -261,25 +273,6 @@ export default async function DomainDetailPage({ params, searchParams }: { param
         </Panel>}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="Cảnh báo đang mở">
-          {alerts.length === 0 ? <p className="p-4 text-sm text-muted">Không có cảnh báo.</p> : (
-            <ul>{alerts.map(a => (
-              <li key={a.id} className="flex items-start gap-3 border-b border-line/60 px-4 py-3 last:border-0">
-                <SeverityBadge s={a.severity} /><p className="text-xs text-muted">{a.message}</p>
-              </li>))}
-            </ul>)}
-        </Panel>
-        <Panel title="Gợi ý hành động SEO">
-          {actions.length === 0 ? <p className="p-4 text-sm text-muted">Chưa có gợi ý cho kỳ này.</p> : (
-            <ul>{actions.map((a, i) => (
-              <li key={i} className="flex items-start gap-3 border-b border-line/60 px-4 py-3 last:border-0">
-                <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${a.priority === 'high' ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>{a.priority === 'high' ? 'Cao' : 'Vừa'}</span>
-                <p className="text-xs text-muted">{a.task}</p>
-              </li>))}
-            </ul>)}
-        </Panel>
-      </div>
     </>
   )
 }

@@ -1,9 +1,11 @@
 import { notFound } from 'next/navigation'
 import { DomainTable } from '@/components/DomainTable'
 import { Panel, PeriodPicker } from '@/components/ui'
+import { loadAuditItems } from '@/lib/audit/load'
 import { GROUPS } from '@/lib/catalog'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
+import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { loadDomainRows } from '@/lib/views'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
@@ -14,8 +16,11 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   if (!group) notFound()
   const repo = await getRepo()
   const period = parsePeriod(await searchParams, repo.dataEnd())
-  const rows = (await loadDomainRows(repo, period))
-    .filter(r => r.domain.groupSlug === slug)
+  const [all, issues] = await Promise.all([
+    loadDomainRows(repo, period),
+    loadAuditItems(repo, supabaseConfigured() ? await createClient() : null),
+  ])
+  const rows = all.filter(r => r.domain.groupSlug === slug)
 
   return (
     <>
@@ -23,7 +28,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
         <h1 className="text-xl font-bold">{group.name} <span className="text-sm font-normal text-muted">({rows.length} domain)</span></h1>
         <PeriodPicker base={`/groups/${slug}`} range={period.range} from={period.from} to={period.to} />
       </div>
-      <Panel><DomainTable rows={rows} grouped /></Panel>
+      <Panel><DomainTable rows={rows} grouped issues={issues} /></Panel>
     </>
   )
 }

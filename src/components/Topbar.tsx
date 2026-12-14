@@ -6,7 +6,7 @@ import { withToast } from '@/components/toast'
 import { GROUPS } from '@/lib/catalog'
 
 const TITLES: [string, string][] = [
-  ['/alerts', 'Cảnh báo'], ['/audit', 'SEO Audit'], ['/ga4', 'GA4 Analytics'], ['/keywords', 'Keywords & Uptime'],
+  ['/alerts', 'Cảnh báo'], ['/audit', 'Audit'], ['/ga4', 'GA4 Analytics'], ['/keywords', 'Keywords & Uptime'],
   ['/competitors', 'Competitor Research'], ['/settings/users', 'Người dùng'], ['/settings/domains', 'Quản lý Domain'], ['/settings', 'Settings'], ['/tasks', 'Việc cần làm'],
 ]
 

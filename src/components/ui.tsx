@@ -36,9 +36,10 @@ export function Kpi({ label, value, delta, invert }: { label: string; value: str
 }
 
 const SEV: Record<Severity, { label: string; cls: string }> = {
-  critical: { label: 'Critical', cls: 'bg-bad/15 text-bad' },
-  high: { label: 'High', cls: 'bg-warn/15 text-warn' },
-  medium: { label: 'Medium', cls: 'bg-accent/15 text-accent' },
+  // Giao diện chỉ có 2 mức; `critical` vẫn lưu trong database để biết lúc nào gửi email.
+  critical: { label: 'High', cls: 'bg-bad/15 text-bad' },
+  high: { label: 'High', cls: 'bg-bad/15 text-bad' },
+  medium: { label: 'Medium', cls: 'bg-warn/15 text-warn' },
 }
 export const SeverityBadge = ({ s }: { s: Severity }) => (
   <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${SEV[s].cls}`}>{SEV[s].label}</span>

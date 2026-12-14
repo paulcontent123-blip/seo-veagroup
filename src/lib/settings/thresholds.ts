@@ -6,7 +6,7 @@ const int = (label: string, min: number, max: number) => num(label, min, max).in
 
 export const thresholdSchema = z.object({
   clickHigh: num('Click drop', 1, 99),
-  clickCritical: num('Click drop Critical', 1, 100),
+  clickCritical: num('Ngưỡng gửi email khi giảm clicks', 1, 100),
   minClicks: int('Số clicks tối thiểu', 0, 100000),
   positionDiff: num('Position drop', 0.1, 50),
   minImpressions: int('Lượt hiển thị tối thiểu', 0, 10000000),
@@ -15,7 +15,7 @@ export const thresholdSchema = z.object({
   minChecks: int('Số lần đo tối thiểu', 1, 50),
   consecutive: int('Số lần lỗi liên tiếp', 1, 20),
 })
-  .refine(v => v.clickCritical > v.clickHigh, { message: 'Mức Critical phải lớn hơn mức báo của Click drop' })
+  .refine(v => v.clickCritical > v.clickHigh, { message: 'Ngưỡng gửi email phải lớn hơn mức báo của Click drop' })
   .refine(v => v.slowHighMs >= v.slowMs, { message: 'Mức High của Response time không được nhỏ hơn ngưỡng báo' })
 
 export type Thresholds = z.infer<typeof thresholdSchema>

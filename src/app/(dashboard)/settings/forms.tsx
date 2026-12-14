@@ -10,7 +10,7 @@ const plain = 'rounded-md border border-line bg-bg px-[18px] py-2 text-xs font-s
 
 const FIELDS: [name: string, text: string, step: string][] = [
   ['clickHigh', 'Click drop: báo khi giảm trên (%)', '1'],
-  ['clickCritical', 'Click drop: mức Critical khi giảm trên (%)', '1'],
+  ['clickCritical', 'Click drop: gửi email khi giảm trên (%)', '1'],
   ['minClicks', 'Click drop: kỳ trước cần tối thiểu (clicks)', '1'],
   ['positionDiff', 'Position drop: tụt trên (bậc)', '0.1'],
   ['minImpressions', 'Position drop: mỗi kỳ cần tối thiểu (lượt hiển thị)', '1'],
@@ -63,7 +63,7 @@ export function AlertEmailForm({ enabled, recipients, configured }: { enabled: b
       </div>
       <label className="flex items-center gap-2 text-xs text-muted">
         <input type="checkbox" name="enabled" checked={on} onChange={e => setOn(e.target.checked)} />
-        Gửi email khi có cảnh báo Critical mới
+        Gửi email khi có cảnh báo khẩn mới (web sập, clicks giảm rất mạnh)
       </label>
       <div className="flex flex-wrap gap-2">
         <button disabled={pending} className={primary}>{pending ? 'Đang lưu…' : 'Cập nhật'}</button>

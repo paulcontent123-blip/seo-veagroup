@@ -16,9 +16,9 @@ export const maxDuration = 60
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const SEV: Record<IssueSeverity, { label: string; cls: string }> = {
-  high: { label: 'Cao', cls: 'bg-bad/15 text-bad' },
-  medium: { label: 'Vừa', cls: 'bg-warn/15 text-warn' },
-  low: { label: 'Thấp', cls: 'bg-line text-muted' },
+  high: { label: 'High', cls: 'bg-bad/15 text-bad' },
+  medium: { label: 'Medium', cls: 'bg-warn/15 text-warn' },
+  low: { label: 'Medium', cls: 'bg-warn/15 text-warn' },   // chỉ còn 2 mức: mức thấp gộp vào Medium
 }
 const SHOWN = 80
 
@@ -42,7 +42,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const byUrl = new Map(pages.map(p => [p.url, p]))
   const issues = findIssues(pages, audit.siteChecks.get(site))
   const counts = countBySeverity(issues)
-  const list = sev ? issues.filter(i => i.severity === sev) : issues
+  const list = sev ? issues.filter(i => (sev === 'high') === (i.severity === 'high')) : issues
   const scan = scans.get(site)
   const applied = (overrides.data ?? []) as { id: string; path: string; field: string; value: string; original: string | null }[]
   // Mỗi (trang, trường) chỉ cần một ô áp dụng dù có nhiều lỗi cùng trường.
@@ -50,7 +50,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
 
   return (
     <>
-      <Link href="/audit" className="text-xs text-muted hover:text-fg">← SEO Audit</Link>
+      <Link href="/audit?kind=seo" className="text-xs text-muted hover:text-fg">← Audit</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold">{name}</h1>
@@ -78,7 +78,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       )}
 
       <div className="flex flex-wrap gap-2 text-xs">
-        {([['', `Tất cả (${issues.length})`], ['high', `Cao (${counts.high})`], ['medium', `Vừa (${counts.medium})`], ['low', `Thấp (${counts.low})`]] as const).map(([v, l]) => (
+        {([['', `Tất cả (${issues.length})`], ['high', `High (${counts.high})`], ['medium', `Medium (${counts.medium + counts.low})`]] as const).map(([v, l]) => (
           <Link key={v} href={v ? `/audit/${site}?sev=${v}` : `/audit/${site}`}
             className={`rounded-lg border px-3 py-1.5 ${sev === v ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`}>{l}</Link>
         ))}

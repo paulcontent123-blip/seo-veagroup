@@ -90,7 +90,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
     <>
       <h1 className="sr-only">Keywords &amp; Uptime</h1>
 
-      <Panel title="SEO Action Recommendations" sub="Nhiệm vụ ưu tiên, tính từ số Search Console 28 ngày gần nhất"
+      {TASKS_ENABLED && <Panel title="SEO Action Recommendations" sub="Nhiệm vụ ưu tiên, tính từ số Search Console 28 ngày gần nhất"
         action={<div className="flex flex-wrap items-center gap-2"><DomainSelect param="act" value={actFilter} empty="Tất cả domains" options={options} /><RefreshButton /></div>}>
         {actions.length === 0 ? <p className="p-5 text-center text-[13px] text-faint">✅ Không có vấn đề SEO ưu tiên nào cho các domain đang xem.</p> : (
           <ul className="px-4 py-1">
@@ -100,7 +100,7 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
                 <div className="min-w-0 flex-1">
                   <div className="mb-0.5 flex flex-wrap items-center gap-1.5">
                     <Link href={`/domains/${a.hostname}`} className="text-xs font-bold hover:text-accent">{a.name}</Link>
-                    <span className={`rounded-lg px-1.5 py-px text-[10px] font-bold ${a.priority === 'high' ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>{a.priority === 'high' ? 'CAO' : 'TRUNG BÌNH'}</span>
+                    <span className={`rounded-lg px-1.5 py-px text-[10px] font-bold ${a.priority === 'high' ? 'bg-bad/15 text-bad' : 'bg-warn/15 text-warn'}`}>{a.priority === 'high' ? 'HIGH' : 'MEDIUM'}</span>
                   </div>
                   <div className="text-xs text-muted">{a.task}</div>
                 </div>
@@ -110,7 +110,8 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
           </ul>
         )}
         {actions.length > 15 && <p className="px-4 pb-3 text-[11px] text-faint">Đang hiện 15/{actions.length}, chọn domain để xem riêng.</p>}
-      </Panel>
+      </Panel>}
+      {!TASKS_ENABLED && <p className="text-xs text-muted">Gợi ý việc cần làm đã chuyển sang <Link href="/audit?kind=data" className="text-accent hover:underline">trang Audit</Link>.</p>}
 
       <Panel title="Kiểm tra Uptime · Tốc độ Server" sub={`Trạng thái 24 giờ · ${monitored.length}/${rows.length} domain đang hoạt động`}
         action={isAdmin ? <CheckNowButton /> : undefined}>

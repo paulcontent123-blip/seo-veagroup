@@ -7,7 +7,7 @@ import type { DomainRow } from '../views'
 const sum = (o: Partial<DomainRow['cur']> = {}) => ({ days: 28, clicks: 500, impressions: 5000, ctr: 0.1, position: 5, ...o })
 const row = (o: { cur?: Partial<DomainRow['cur']>; hasData?: boolean; sessions?: number | null } = {}): DomainRow => ({
   domain: { hostname: 'a.com', displayName: 'A', groupSlug: 'g', groupName: 'G', deployedOverride: null },
-  cur: sum(o.cur), prev: sum(), clicksDelta: null, hasData: o.hasData ?? true, sessions: o.sessions === undefined ? 100 : o.sessions,
+  cur: sum(o.cur), prev: sum(), clicksDelta: null, hasData: o.hasData ?? true, sessions: o.sessions === undefined ? 100 : o.sessions, users: null,
   deployed: true, unreachable: false,
 })
 const alert = (type: string, severity: Severity = 'high'): AlertRow => ({ id: type, hostname: 'a.com', type, severity, message: `msg ${type}`, status: 'open', createdAt: '2026-12-14T00:00:00Z' })

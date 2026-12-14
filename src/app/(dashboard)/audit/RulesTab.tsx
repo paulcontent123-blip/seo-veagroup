@@ -7,7 +7,7 @@ import { RULE_CATALOG } from '@/lib/seo/catalog'
 import { HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
 
 const SEV: Record<IssueSeverity, [string, string]> = {
-  high: ['Cao', 'bg-bad/15 text-bad'], medium: ['Vừa', 'bg-warn/15 text-warn'], low: ['Thấp', 'bg-line text-muted'],
+  high: ['High', 'bg-bad/15 text-bad'], medium: ['Medium', 'bg-warn/15 text-warn'], low: ['Medium', 'bg-warn/15 text-warn'],
 }
 /** Nguồn của các mã ở cột "Tiêu chí" (có file Excel để tải). */
 const CHECKLIST_URL = 'https://wriai.com/vi/seo-checklist'
@@ -39,10 +39,10 @@ export function RulesTab({ params, disabled, isAdmin }: { params: AlertParams; d
         <Panel title="Cảnh báo" sub="Tính mỗi lần đồng bộ, từ số Search Console và kết quả kiểm tra website"
           action={isAdmin ? <Link href="/settings" className="rounded-lg border border-line px-3 py-1.5 text-xs font-semibold hover:text-accent">Sửa ngưỡng ở Settings →</Link> : undefined}>
           <Table head={['Loại', 'Điều kiện báo', 'Mức', 'Trạng thái']} rows={[
-            ['Giảm clicks', `Giảm trên ${c.high_pct}% so với ${c.window_days} ngày liền trước, và kỳ trước có từ ${c.min_clicks} clicks`, `Critical nếu giảm trên ${c.critical_pct}%, còn lại High`, state('click_drop')],
+            ['Giảm clicks', `Giảm trên ${c.high_pct}% so với ${c.window_days} ngày liền trước, và kỳ trước có từ ${c.min_clicks} clicks`, `High (giảm trên ${c.critical_pct}% thì gửi email)`, state('click_drop')],
             ['Tụt hạng', `Vị trí trung bình xấu đi trên ${p.min_diff} bậc, mỗi kỳ có từ ${p.min_impressions} lượt hiển thị`, 'High', state('position_drop')],
             ['Phản hồi chậm', `Trung bình trên ${s.threshold_ms} ms trong 3 ngày, từ ${s.min_checks} lần đo`, `High nếu trên ${s.high_ms} ms, còn lại Medium`, state('slow_response')],
-            ['Website sập', `Lỗi ${d.consecutive} lần kiểm tra liên tiếp (từng truy cập được trước đó)`, 'Critical', state('site_down')],
+            ['Website sập', `Lỗi ${d.consecutive} lần kiểm tra liên tiếp (từng truy cập được trước đó)`, 'High', state('site_down')],
           ]} />
         </Panel>
       </div>

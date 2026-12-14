@@ -1,4 +1,5 @@
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { Panel, SeverityBadge } from '@/components/ui'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
@@ -21,6 +22,8 @@ function Meta({ a }: { a: AlertRow }) {
 }
 
 export default async function AlertsPage({ searchParams }: { searchParams: SP }) {
+  // Cảnh báo đã gộp vào trang Audit. Trang này chỉ còn dùng khi bật xử lý cảnh báo (tính năng giao việc).
+  if (!TASKS_ENABLED) redirect('/audit?kind=data')
   const sp = await searchParams
   const tab = (TABS.find(([v]) => v === one(sp.status))?.[0] ?? 'open') as AlertStatus
   const sev = one(sp.sev)

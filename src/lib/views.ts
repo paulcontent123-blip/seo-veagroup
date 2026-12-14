@@ -13,6 +13,8 @@ export interface DomainRow {
   hasData: boolean
   /** Tổng sessions GA4 trong kỳ; null nếu không có dữ liệu GA4. */
   sessions: number | null
+  /** Tổng người dùng GA4 (cộng theo ngày) trong kỳ; null nếu không có dữ liệu GA4. */
+  users: number | null
   deployed: boolean
   /** Lần kiểm tra uptime gần nhất thất bại. */
   unreachable: boolean
@@ -48,7 +50,11 @@ export async function loadDomainRows(repo: Repo, period: Period, span?: { from: 
     repo.ga4Daily(span?.from ?? period.from, span?.to ?? period.to),
   ])
   const sessionsOf = new Map<string, number>()
-  for (const r of inRange(ga4, period.from, period.to)) sessionsOf.set(r.hostname, (sessionsOf.get(r.hostname) ?? 0) + r.sessions)
+  const usersOf = new Map<string, number>()
+  for (const r of inRange(ga4, period.from, period.to)) {
+    sessionsOf.set(r.hostname, (sessionsOf.get(r.hostname) ?? 0) + r.sessions)
+    usersOf.set(r.hostname, (usersOf.get(r.hostname) ?? 0) + r.totalUsers)
+  }
   return domains.map(domain => {
     const mine = gsc.filter(r => r.hostname === domain.hostname)
     const cur = summarize(inRange(mine, period.from, period.to))
@@ -58,6 +64,7 @@ export async function loadDomainRows(repo: Repo, period: Period, span?: { from: 
     return {
       domain, cur, prev: pv, hasData,
       sessions: sessionsOf.get(domain.hostname) ?? null,
+      users: usersOf.get(domain.hostname) ?? null,
       unreachable: last ? !last.ok : false,
       clicksDelta: pctChange(cur.clicks, pv.clicks),
       deployed: isDeployed({ override: domain.deployedOverride, hasGscData: hasData, lastUptimeOk: last ? last.ok : null }),

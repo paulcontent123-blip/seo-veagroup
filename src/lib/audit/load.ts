@@ -3,25 +3,33 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { parsePeriod } from '../period'
 import type { Repo } from '../repo/types'
 import { findIssues } from '../seo/rules'
-import { loadAudit, loadLatestScans } from '../seo/store'
+import { loadAudit, loadLatestScans, type ScanRow } from '../seo/store'
 import { loadDomainRows } from '../views'
 import { collectAudit, type AuditItem } from './issues'
 
-export async function loadAuditItems(repo: Repo, sb: SupabaseClient, hostname?: string): Promise<AuditItem[]> {
+export interface LoadOptions {
+  hostname?: string
+  /** Trang đã quét và lượt quét, nếu nơi gọi đã đọc sẵn (khỏi đọc hai lần). */
+  scanned?: Promise<Awaited<ReturnType<typeof loadAudit>>>
+  latest?: Promise<Map<string, ScanRow>>
+}
+
+/** `sb` null (chế độ dev chưa có Supabase): chỉ có lỗi từ số liệu, không có lỗi quét trang. */
+export async function loadAuditItems(repo: Repo, sb: SupabaseClient | null, { hostname, scanned, latest }: LoadOptions = {}): Promise<AuditItem[]> {
   const end = repo.dataEnd()
-  const [allRows, alerts, scanned, latest] = await Promise.all([
+  const [allRows, alerts, pagesData, scans] = await Promise.all([
     loadDomainRows(repo, parsePeriod({}, end)),
     repo.alerts(),
-    loadAudit(sb, hostname, { text: false }),
-    loadLatestScans(sb, hostname),
+    scanned ?? (sb ? loadAudit(sb, hostname, { text: false }) : null),
+    latest ?? (sb ? loadLatestScans(sb, hostname) : null),
   ])
   const rows = hostname ? allRows.filter(r => r.domain.hostname === hostname) : allRows
-  const scans = new Map(rows.map(r => {
+  const byHost = new Map(rows.map(r => {
     const host = r.domain.hostname
-    const pages = scanned.rows.filter(p => p.site === host).map(p => p.page)
+    const pages = pagesData?.rows.filter(p => p.site === host).map(p => p.page) ?? []
     // Lần quét gần nhất thất bại thì trang đang lưu là của lần trước: không ghi thời điểm của lần hỏng.
-    const scan = latest.get(host)
-    return [host, { issues: findIssues(pages, scanned.siteChecks.get(host)), scannedAt: scan?.status === 'success' ? scan.startedAt : null }]
+    const scan = scans?.get(host)
+    return [host, { issues: findIssues(pages, pagesData?.siteChecks.get(host)), scannedAt: scan?.status === 'success' ? scan.startedAt : null }]
   }))
-  return collectAudit({ rows, alerts, scans, dataEnd: end })
+  return collectAudit({ rows, alerts, scans: byHost, dataEnd: end })
 }

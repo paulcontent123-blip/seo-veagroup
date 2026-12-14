@@ -1,8 +1,10 @@
 import { DomainTable } from '@/components/DomainTable'
 import { Panel, PeriodPicker } from '@/components/ui'
+import { loadAuditItems } from '@/lib/audit/load'
 import { GROUPS } from '@/lib/catalog'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
+import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { loadDomainRows } from '@/lib/views'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
@@ -14,7 +16,11 @@ export default async function DomainsPage({ searchParams }: { searchParams: SP }
   const q = (typeof sp.q === 'string' ? sp.q : '').trim().toLowerCase()
   const group = typeof sp.group === 'string' ? sp.group : ''
 
-  let rows = await loadDomainRows(repo, period)
+  const [all, issues] = await Promise.all([
+    loadDomainRows(repo, period),
+    loadAuditItems(repo, supabaseConfigured() ? await createClient() : null),
+  ])
+  let rows = all
   if (q) rows = rows.filter(r => r.domain.hostname.includes(q) || r.domain.displayName.toLowerCase().includes(q))
   if (group) rows = rows.filter(r => r.domain.groupSlug === group)
 
@@ -35,7 +41,7 @@ export default async function DomainsPage({ searchParams }: { searchParams: SP }
         </select>
         <button className="rounded-lg bg-accent px-4 py-2 text-sm font-semibold text-white">Lọc</button>
       </form>
-      <Panel><DomainTable rows={rows} grouped /></Panel>
+      <Panel><DomainTable rows={rows} grouped issues={issues} /></Panel>
     </>
   )
 }

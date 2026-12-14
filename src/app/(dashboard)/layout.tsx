@@ -31,7 +31,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
   const repo = await getRepo()
   const [kind, alerts, last, domains] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync(), repo.listDomains()])
-  // Số trên menu Alerts: cảnh báo Critical và High đang mở mà người này chưa xem (AlertBadge lọc ở trình duyệt).
+  // Số trên menu Audit: cảnh báo High đang mở mà người này chưa xem (AlertBadge lọc ở trình duyệt).
   const urgent = alerts.filter(a => a.status === 'open' && a.severity !== 'medium')
   const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
