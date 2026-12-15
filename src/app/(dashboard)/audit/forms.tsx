@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { withToast } from '@/components/toast'
-import { applyOverride, revertOverride, scanSite, type AuditState } from './actions'
+import { applyFix, applyOverride, revertOverride, scanSite, setAutoFix, type AuditState } from './actions'
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-line/50 disabled:opacity-50'
 const primary = 'rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60'
@@ -20,12 +20,13 @@ export function ScanButton({ site, label = 'Quét', strong }: { site: string; la
   )
 }
 
-export function ApplyForm({ path, field, suggestion, original }: { path: string; field: 'title' | 'description'; suggestion: string; original: string | null }) {
+export function ApplyForm({ site, path, field, suggestion, original }: { site: string; path: string; field: 'title' | 'description'; suggestion: string; original: string | null }) {
   const [, action, pending] = useActionState<AuditState, FormData>(notify(applyOverride), null)
   const [value, setValue] = useState(suggestion)
   const max = field === 'title' ? 70 : 170
   return (
     <form action={action} className="mt-2 space-y-2 rounded-lg border border-line p-3">
+      <input type="hidden" name="site" value={site} />
       <input type="hidden" name="path" value={path} />
       <input type="hidden" name="field" value={field} />
       <input type="hidden" name="original" value={original ?? ''} />
@@ -43,6 +44,37 @@ export function ApplyForm({ path, field, suggestion, original }: { path: string;
       <div className="flex flex-wrap items-center gap-2">
         <button disabled={pending || value.length > max || !value.trim()} className={primary}>{pending ? 'Đang áp dụng…' : 'Duyệt và áp dụng'}</button>
       </div>
+    </form>
+  )
+}
+
+/** Lỗi index sửa bằng một lần bấm: mở ra xem trước và sau rồi mới xác nhận. */
+export function FixForm({ site, path, code, before, after }: { site: string; path: string; code: string; before: string; after: string }) {
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(applyFix), null)
+  return (
+    <details className="mt-2">
+      <summary className={`inline-block cursor-pointer list-none ${primary} [&::-webkit-details-marker]:hidden`}>Sửa</summary>
+      <form action={action} className="mt-2 space-y-2 rounded-lg border border-line p-3">
+        <input type="hidden" name="site" value={site} />
+        <input type="hidden" name="path" value={path} />
+        <input type="hidden" name="code" value={code} />
+        <input type="hidden" name="original" value={before} />
+        <div className="grid gap-2 text-xs md:grid-cols-2">
+          <div><div className="mb-1 font-semibold text-muted">Trước</div><div className="break-all rounded-md bg-line/40 p-2">{before}</div></div>
+          <div><div className="mb-1 font-semibold text-muted">Sau</div><div className="break-all rounded-md bg-ok/10 p-2">{after}</div></div>
+        </div>
+        <button disabled={pending} className={primary}>{pending ? 'Đang sửa và quét lại…' : 'Xác nhận sửa'}</button>
+      </form>
+    </details>
+  )
+}
+
+export function AutoFixToggle({ on }: { on: boolean }) {
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(setAutoFix), null)
+  return (
+    <form action={action}>
+      <input type="hidden" name="on" value={on ? '0' : '1'} />
+      <button disabled={pending} className={on ? btn : primary}>{pending ? 'Đang chạy…' : on ? 'Tắt Tự sửa' : 'Bật Tự sửa'}</button>
     </form>
   )
 }

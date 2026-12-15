@@ -12,6 +12,7 @@
     "gen:seed": "tsx scripts/gen-seed-sql.ts",
     "seed:mock": "tsx --env-file=.env.local scripts/seed-mock.ts",
     "audit:all": "tsx --env-file=.env.local scripts/audit-all.ts",
+    "seo:site-key": "tsx --env-file=.env.local scripts/seo-site-key.ts",
     "bootstrap:admin": "tsx --env-file=.env.local scripts/bootstrap-admin.ts"
   },
   "dependencies": {

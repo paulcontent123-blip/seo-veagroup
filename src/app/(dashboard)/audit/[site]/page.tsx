@@ -4,12 +4,13 @@ import { Panel } from '@/components/ui'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { criteriaOf } from '@/lib/seo/catalog'
+import { FIX_LABEL, fixFieldOf, fixPreview, isFixableSite } from '@/lib/seo/fixes'
 import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
 import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
-import { ApplyForm, RevertButton, ScanButton } from '../forms'
+import { ApplyForm, AutoFixToggle, FixForm, RevertButton, ScanButton } from '../forms'
 import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
@@ -31,20 +32,23 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const domain = isDemo ? null : (await repo.listDomains()).find(d => d.hostname === site)
   if (!isDemo && !domain) notFound()
   const name = domain?.displayName ?? 'Site mẫu'
+  const canFix = isFixableSite(site)   // web đã cài gói nhận sửa đổi
 
   const sb = await createClient()
-  const [me, scans, audit, overrides] = await Promise.all([
+  const [me, scans, audit, overrides, autoSetting] = await Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site),
-    isDemo ? sb.from('seo_overrides').select('id, path, field, value, original, applied_at').eq('status', 'applied').order('applied_at', { ascending: false }) : Promise.resolve({ data: [] }),
+    canFix ? sb.from('seo_overrides').select('id, path, field, value, original, applied_at, applied_by').eq('site', site).eq('status', 'applied').order('applied_at', { ascending: false }) : Promise.resolve({ data: [] }),
+    isDemo ? sb.from('app_settings').select('value').eq('key', 'seo_auto_fix_demo').maybeSingle() : Promise.resolve({ data: null }),
   ])
   const isAdmin = me?.role === 'admin'
+  const autoOn = !!(autoSetting.data?.value as { enabledAt?: string | null } | undefined)?.enabledAt
   const pages = audit.rows.map(r => r.page)
   const byUrl = new Map(pages.map(p => [p.url, p]))
   const issues = findIssues(pages, audit.siteChecks.get(site))
   const counts = countBySeverity(issues)
   const list = sev ? issues.filter(i => (sev === 'high') === (i.severity === 'high')) : issues
   const scan = scans.get(site)
-  const applied = (overrides.data ?? []) as { id: string; path: string; field: string; value: string; original: string | null }[]
+  const applied = (overrides.data ?? []) as { id: string; path: string; field: string; value: string; original: string | null; applied_by: string | null }[]
   // Mỗi (trang, trường) chỉ cần một ô áp dụng dù có nhiều lỗi cùng trường.
   const formShown = new Set<string>()
 
@@ -65,12 +69,23 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       {scan?.status === 'failed' && <p className="rounded-lg border border-bad/30 bg-bad/10 px-4 py-2 text-sm text-bad">Lần quét gần nhất thất bại: {scan.error}</p>}
       {scan && scan.notes.length > 0 && <p className="text-xs text-muted">Ghi chú khi quét: {scan.notes.join(' · ')}</p>}
 
-      {isDemo && applied.length > 0 && (
+      {isDemo && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-xs">
+          <p className="min-w-0 flex-1 basis-72">
+            <b className="text-[13px]">Tự sửa: <span className={autoOn ? 'text-ok' : 'text-muted'}>{autoOn ? 'đang bật' : 'đang tắt'}</span></b>
+            <span className="block text-muted">Khi bật, mỗi lần quét hệ thống tự thêm canonical còn thiếu và thẻ chia sẻ. Các lỗi khác (noindex, canonical trỏ nơi khác…) vẫn chờ bạn bấm Sửa.</span>
+          </p>
+          {isAdmin && <AutoFixToggle on={autoOn} />}
+        </div>
+      )}
+
+      {canFix && applied.length > 0 && (
         <Panel title="Đang áp dụng" sub="Web đọc các giá trị này từ CRM">
           <ul>{applied.map(o => (
             <li key={o.id} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-4 py-2 text-xs last:border-0">
-              <span className="font-semibold">{o.path}</span><span className="rounded bg-line px-1.5 py-0.5 text-muted">{o.field === 'title' ? 'tiêu đề' : 'mô tả'}</span>
-              <span className="min-w-0 flex-1 basis-48">{o.value}</span>
+              <span className="font-semibold">{o.path}</span><span className="rounded bg-line px-1.5 py-0.5 text-muted">{FIX_LABEL[o.field] ?? o.field}</span>
+              {o.applied_by === null && <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">tự sửa</span>}
+              <span className="min-w-0 flex-1 basis-48">{o.field === 'title' || o.field === 'description' ? o.value : `Đã sửa (trước: ${o.original ?? 'không có'})`}</span>
               {isAdmin && <RevertButton id={o.id} />}
             </li>
           ))}</ul>
@@ -94,8 +109,11 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
               const brand = domain?.displayName ?? 'VEA Demo'
               const suggestion = i.field === 'title' ? suggestTitle(page, brand) : i.field === 'description' ? suggestDescription(page, brand) : null
               const key = `${i.path}|${i.field}`
-              const showForm = isDemo && isAdmin && i.field && !formShown.has(key)
+              const showForm = canFix && isAdmin && i.field && !formShown.has(key)
               if (showForm) formShown.add(key)
+              const fixField = fixFieldOf(i.code)
+              const preview = canFix && isAdmin && fixField && !formShown.has(`${i.path}|${fixField}`) ? fixPreview(i, page.title) : null
+              if (preview) formShown.add(`${i.path}|${fixField}`)
               return (
                 <li key={n} className="border-b border-line/60 px-4 py-3 last:border-0">
                   <div className="flex flex-wrap items-start gap-3">
@@ -111,7 +129,8 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
                       <Link href={`/tasks?new=1&host=${encodeURIComponent(site)}&issue=${i.code}&path=${encodeURIComponent(i.path)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Tạo việc</Link>
                     )}
                   </div>
-                  {showForm && <ApplyForm key={`${key}|${i.current}`} path={i.path} field={i.field!} suggestion={suggestion!} original={i.field === 'title' ? page.title : page.description} />}
+                  {preview && <FixForm site={site} path={i.path} code={i.code} before={preview.before} after={preview.after} />}
+                  {showForm && <ApplyForm key={`${key}|${i.current}`} site={site} path={i.path} field={i.field!} suggestion={suggestion!} original={i.field === 'title' ? page.title : page.description} />}
                 </li>
               )
             })}
@@ -122,7 +141,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       <p className="text-xs text-muted">
         Bản đề xuất là nháp ghép từ nội dung của chính trang, cần người đọc lại. Ngưỡng độ dài là quy ước phổ biến, không phải quy định của Google.
         Công cụ đọc HTML máy chủ trả về, nội dung chỉ hiện bằng JavaScript sẽ không được tính.
-        {!isDemo && ' Web này cần sửa trực tiếp trong mã nguồn của web, sau đó bấm Quét lại.'}
+        {!canFix && ' Web này cần sửa trực tiếp trong mã nguồn của web, sau đó bấm Quét lại.'}
       </p>
     </>
   )

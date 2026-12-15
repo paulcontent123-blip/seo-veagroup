@@ -2,7 +2,7 @@ import type { Metadata } from 'next'
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
 import { appBaseUrl } from '@/lib/seo/store'
-import { DEMO_PAGES, demoPath } from '../content'
+import { DEMO_PAGES, demoMetadata, demoPath } from '../content'
 
 export const dynamic = 'force-dynamic'
 
@@ -17,7 +17,7 @@ async function findPage(params: Params) {
  * Đây là phần mà một website thật cần thêm (Hướng B): hỏi CRM xem trang có ghi đè không.
  * Lỗi hoặc chậm thì dùng nội dung mặc định, website không bao giờ hỏng vì CRM.
  */
-async function getSeoOverride(path: string): Promise<{ title?: string; description?: string }> {
+async function getSeoOverride(path: string): Promise<Parameters<typeof demoMetadata>[2]> {
   const key = process.env.SEO_SITE_KEY
   if (!key) return {}
   try {
@@ -33,16 +33,7 @@ async function getSeoOverride(path: string): Promise<{ title?: string; descripti
 export async function generateMetadata({ params }: { params: Params }): Promise<Metadata> {
   const page = await findPage(params)
   if (!page) return {}
-  const path = demoPath(page.slug)
-  const over = await getSeoOverride(path)
-  const title = over.title ?? page.title
-  return {
-    title,
-    description: over.description ?? page.description,   // null: gỡ mô tả kế thừa từ ứng dụng
-    robots: { index: true, follow: true },
-    alternates: { canonical: `${appBaseUrl()}${path}` },
-    openGraph: { title },
-  }
+  return demoMetadata(page, appBaseUrl(), await getSeoOverride(demoPath(page.slug)))
 }
 
 export default async function DemoSitePage({ params }: { params: Params }) {

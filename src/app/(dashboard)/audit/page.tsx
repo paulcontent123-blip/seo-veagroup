@@ -145,7 +145,8 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
         </div>
       </div>
 
-      {kind === 'ai' && <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">Hệ thống chưa tự sửa lỗi nào. Đây là các lỗi tiêu đề, mô tả đã soạn được bản nháp và sẽ tự sửa được khi có kết nối vào web.</p>}
+      {kind === 'ai' && <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">Hệ thống chưa tự sửa lỗi nào. Đây là các lỗi tiêu đề, mô tả đã soạn được bản nháp và sẽ tự sửa được khi có kết nối vào web.{' '}
+        <Link href="/audit/demo" className="font-semibold underline">Tập sửa lỗi trên web giả →</Link></p>}
       <Panel>
         {site || flat
           ? <AuditList items={list} names={site ? undefined : names} empty="Không có lỗi nào khớp bộ lọc." />
