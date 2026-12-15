@@ -6,6 +6,7 @@ import { PageGuide } from '@/components/PageGuide'
 import { Panel } from '@/components/ui'
 import { countAudit } from '@/lib/audit/issues'
 import { loadAuditItems } from '@/lib/audit/load'
+import { filterAudit } from '@/lib/audit/report'
 import { DEMO_SITE_LISTED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
@@ -74,9 +75,15 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
   const kind = KINDS.find(([v]) => v === one(sp.kind))?.[0] ?? ''
   const level = LEVELS.find(([v]) => v === one(sp.level))?.[0] ?? ''
   const site = domains.find(d => d.hostname === one(sp.site))?.hostname ?? ''
-  const inSite = site ? all.filter(i => i.hostname === site) : all
-  const inKind = (k: string) => inSite.filter(i => !k || (k === 'ai' ? i.autoFixable : i.kind === k))
-  const list = inKind(kind).filter(i => !level || i.level === level)
+  const inKind = (k: typeof kind) => filterAudit(all, { kind: k, site })
+  const list = filterAudit(all, { kind, level, site })
+  const exportHref = (format: 'xlsx' | 'csv') => {
+    const q = new URLSearchParams({ type: 'audit', format })
+    if (kind) q.set('kind', kind)
+    if (level) q.set('level', level)
+    if (site) q.set('site', site)
+    return `/api/export?${q}`
+  }
   const names = new Map(domains.map(d => [d.hostname, d.displayName]))
   // Mặc định gộp theo web cho gọn; đã chọn một web thì liệt kê thẳng.
   const flat = one(sp.view) === 'flat'
@@ -123,14 +130,18 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
             label: v ? `${l} ${inKind(kind).filter(i => i.level === v).length}` : l,
             cls: v === 'high' ? 'text-bad' : v === 'medium' ? 'text-warn' : 'text-muted',
           }))} />
-          {!site && (
-            <div className="ml-auto">
+          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {!site && (
               <Segments items={[
                 { href: href({ view: '' }), on: !flat, label: 'Gộp theo web', cls: 'text-muted' },
                 { href: href({ view: 'flat' }), on: flat, label: 'Từng dòng', cls: 'text-muted' },
               ]} />
-            </div>
-          )}
+            )}
+            {/* Thẻ <a> thường để trình duyệt tải file, không chuyển trang. */}
+            <span className="text-muted">Xuất {list.length} lỗi:</span>
+            <a href={exportHref('xlsx')} className="rounded-lg border border-line px-3 py-1.5 font-semibold hover:border-accent hover:text-accent">⬇ Excel</a>
+            <a href={exportHref('csv')} className="rounded-lg border border-line px-3 py-1.5 font-semibold hover:border-accent hover:text-accent">⬇ CSV</a>
+          </div>
         </div>
       </div>
 

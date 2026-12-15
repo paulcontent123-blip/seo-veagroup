@@ -1,10 +1,13 @@
 // Xuất báo cáo Excel / CSV / JSON (UC-19). Đọc bằng phiên người dùng nên RLS có hiệu lực; middleware đã chặn khách.
 import ExcelJS from 'exceljs'
+import { loadAuditItems } from '@/lib/audit/load'
+import { DETAIL_HEADER, detailRows, filterAudit, SUMMARY_HEADER, summaryRows, type AuditFilter } from '@/lib/audit/report'
 import { addDays } from '@/lib/dates'
+import { fmtDateTime } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
 import { toCsv } from '@/lib/settings/csv'
-import { supabaseConfigured } from '@/lib/supabase/server'
+import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { loadDomainRows } from '@/lib/views'
 
@@ -24,6 +27,7 @@ export async function GET(request: Request) {
     if (!me || me.status !== 'active') return new Response('Unauthorized', { status: 401 })
   }
   const q = new URL(request.url).searchParams
+  if (q.get('type') === 'audit') return auditReport(q)
   const f = q.get('format')
   const format = f === 'json' || f === 'xlsx' ? f : 'csv'
   const days = [28, 90, 180].includes(Number(q.get('range'))) ? Number(q.get('range')) : 28
@@ -87,11 +91,48 @@ export async function GET(request: Request) {
     body = toCsv(header, rows)
   }
 
-  return new Response(body, {
-    headers: {
-      'content-type': TYPES[format],
-      'content-disposition': `attachment; filename="${name.replace(/[^a-z0-9.-]/gi, '_')}.${format}"`,
-      'cache-control': 'no-store',
-    },
-  })
+  return download(body, name, format)
+}
+
+const download = (body: BodyInit, name: string, format: keyof typeof TYPES) => new Response(body, {
+  headers: {
+    'content-type': TYPES[format],
+    'content-disposition': `attachment; filename="${name.replace(/[^a-z0-9.-]/gi, '_')}.${format}"`,
+    'cache-control': 'no-store',
+  },
+})
+
+/** Báo cáo lỗi của trang Audit, đúng bộ lọc đang chọn. Excel: trang tổng theo web + trang chi tiết; CSV: chi tiết. */
+async function auditReport(q: URLSearchParams) {
+  const pick = <const T extends string>(key: string, allowed: readonly T[]) => allowed.find(v => v === q.get(key)) ?? ('' as const)
+  const filter: AuditFilter = { kind: pick('kind', ['data', 'seo', 'ai']), level: pick('level', ['high', 'medium']), site: q.get('site') ?? '' }
+  const format = q.get('format') === 'csv' ? 'csv' : 'xlsx'
+
+  const repo = await getRepo()
+  const sb = supabaseConfigured() ? await createClient() : null
+  const [all, domains] = await Promise.all([loadAuditItems(repo, sb), repo.listDomains()])
+  if (filter.site && !domains.some(d => d.hostname === filter.site)) return new Response('Không tìm thấy domain', { status: 404 })
+  const items = filterAudit(all, filter)
+  const names = new Map(domains.map(d => [d.hostname, d.displayName]))
+  const name = `vea-seo-audit-${filter.site || 'tat-ca'}-${repo.dataEnd()}`
+  if (format === 'csv') return download(toCsv(DETAIL_HEADER, detailRows(items, names)), name, format)
+
+  const scope = [filter.site || 'mọi web', filter.kind === 'ai' ? 'sẽ tự sửa được' : filter.kind === 'data' ? 'đọc dữ liệu' : filter.kind === 'seo' ? 'SEO Audit' : 'mọi loại', filter.level ? `mức ${filter.level}` : 'mọi mức'].join(' · ')
+  const wb = new ExcelJS.Workbook()
+  const sheet = (title: string, header: string[], rows: (string | number)[][], widths: number[]) => {
+    const ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 3 }] })
+    ws.addRow([`VEA SEO · Báo cáo Audit · ${scope}`]).font = { bold: true, size: 13 }
+    ws.addRow([`Xuất lúc ${fmtDateTime(new Date().toISOString())} · số Search Console đến ${repo.dataEnd()} · ${items.length} lỗi`]).font = { italic: true }
+    ws.addRow(header).eachCell(c => {
+      c.font = { bold: true }
+      c.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FFE8EBF2' } }
+    })
+    // Chuỗi được ghi dưới dạng chữ, không bị Excel hiểu thành công thức.
+    for (const r of rows) ws.addRow(r).alignment = { vertical: 'top', wrapText: true }
+    widths.forEach((w, i) => { ws.getColumn(i + 1).width = w })
+    ws.autoFilter = { from: { row: 3, column: 1 }, to: { row: 3, column: header.length } }
+  }
+  sheet('Tổng theo web', SUMMARY_HEADER, summaryRows(items, names), [28, 28, 8, 10, 14, 12, 8])
+  sheet('Chi tiết', DETAIL_HEADER, detailRows(items, names), [9, 24, 22, 13, 30, 50, 45, 45, 10, 18])
+  return download(new Uint8Array(await wb.xlsx.writeBuffer()), name, format)
 }
