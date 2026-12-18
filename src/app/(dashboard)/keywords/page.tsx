@@ -1,10 +1,9 @@
 // Bố cục theo demo gốc: gợi ý SEO, uptime, phân tích từ khóa theo domain, Keyword Research.
 import Link from 'next/link'
 import { Panel } from '@/components/ui'
-import { addDays } from '@/lib/dates'
 import { TASKS_ENABLED } from '@/lib/features'
 import { fmtNum } from '@/lib/format'
-import { barsFromHours, FAST_MS, MIN_IMPRESSIONS, rankMoves, rankRows, SLOW_MS, speedOf, splitByPage, type RankRow, type Speed } from '@/lib/keywords/view'
+import { barsFromHours, FAST_MS, MIN_IMPRESSIONS, rankMoves, SLOW_MS, speedOf, splitByPage, type RankRow, type Speed } from '@/lib/keywords/view'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
 import { buildSeoActions, type SeoActionKey } from '@/lib/rules/seo-actions'
@@ -58,6 +57,10 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   const sp = await searchParams
   const repo = await getRepo()
   const end = repo.dataEnd()
+  // Từ khóa của web đang chọn (hoặc cả hệ thống) đọc cùng đợt với các khối khác, không đợi danh sách web.
+  const wanted = one(sp.domain) || undefined
+  const ranksP = repo.keywordRanks(end, wanted)
+  ranksP.catch(() => {})   // nếu nhánh đọc lại bên dưới được dùng thì lỗi vẫn ném ở chỗ await
   const [me, rows, barsOf, lastOf, lastOk] = await Promise.all([
     repo.tasksSupported ? getSessionProfile() : null,
     loadDomainRows(repo, parsePeriod({}, end)),
@@ -81,10 +84,10 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   const monitored = rows.filter(r => r.hasData || r.sessions !== null || lastOk.has(r.domain.hostname))
 
   const selected = withData.find(r => r.domain.hostname === one(sp.domain))
-  const ranked = await Promise.all((selected ? [selected] : withData).map(async r =>
-    rankRows(await repo.gscQueries(r.domain.hostname, addDays(end, -13), end), end)
-      .map(k => ({ ...k, name: selected ? undefined : r.domain.displayName }))))
-  const keywords = ranked.flat()
+  // Tên web không có số liệu (hoặc không có) thì xem cả hệ thống như trước: đọc lại không giới hạn web.
+  const ranks = selected || !wanted ? await ranksP : await repo.keywordRanks(end)
+  const keywords = (selected ? [selected] : withData).flatMap(r =>
+    (ranks.get(r.domain.hostname) ?? []).map(k => ({ ...k, name: selected ? undefined : r.domain.displayName })))
 
   return (
     <>

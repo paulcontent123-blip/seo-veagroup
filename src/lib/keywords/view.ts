@@ -30,6 +30,30 @@ export function rankRows(rows: GscQueryRow[], end: string, windowDays = 7): Rank
   })
 }
 
+/** Dòng database đã cộng sẵn cho một (domain, từ khóa): 7 ngày gần nhất và 7 ngày liền trước. */
+export interface RankSums {
+  query: string
+  curClicks: number
+  curImpressions: number
+  curPosWeighted: number
+  prevImpressions: number
+  prevPosWeighted: number
+}
+
+/** Cùng kết quả với `rankRows` nhưng dựng từ số đã cộng (nhiều dòng thô → một dòng mỗi từ khóa). */
+export function rankRowsFromSums(rows: RankSums[]): RankRow[] {
+  return [...rows]
+    .filter(r => r.curImpressions >= MIN_IMPRESSIONS)
+    .sort((a, b) => b.curClicks - a.curClicks || a.query.localeCompare(b.query))
+    .map(r => {
+      const position = r.curPosWeighted / r.curImpressions
+      return {
+        query: r.query, position, impressions: r.curImpressions,
+        delta: r.prevImpressions >= MIN_IMPRESSIONS ? r.prevPosWeighted / r.prevImpressions - position : null,
+      }
+    })
+}
+
 export function rankMoves<T extends RankRow>(rows: T[], limit = 5): { up: T[]; down: T[] } {
   const moved = rows.filter(r => r.delta !== null && Math.abs(r.delta) >= MIN_RANK_CHANGE)
   return {

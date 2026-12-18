@@ -1,4 +1,4 @@
-import type { HourBar } from '../keywords/view'
+import type { HourBar, RankRow } from '../keywords/view'
 import type { AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, TaskFilter, TaskRow, UptimeCheck } from '../types'
 
 /** Giao diện đọc dữ liệu. Giao diện web chỉ biết interface này, không biết nguồn là mock hay Postgres. */
@@ -13,6 +13,11 @@ export interface Repo {
   ga4Daily(from: string, to: string, hostname?: string): Promise<Ga4Day[]>
   /** `days`: số ngày gần nhất (mặc định 3, đủ cho luật cảnh báo). */
   uptime(hostname?: string, days?: number): Promise<UptimeCheck[]>
+  /**
+   * Thứ hạng từ khóa 7 ngày gần nhất tới `end` so với 7 ngày trước đó, theo từng web.
+   * Có `hostname`: mọi từ khóa đủ lượt hiển thị của web đó. Không có: chỉ từ khóa có đủ lượt ở cả hai kỳ (đủ để tính bậc thay đổi).
+   */
+  keywordRanks(end: string, hostname?: string): Promise<Map<string, RankRow[]>>
   /** 24 ô giờ của từng domain có đo trong 24 giờ qua. */
   uptimeBars(): Promise<Map<string, HourBar[]>>
   /** Lần đo mới nhất của từng domain trong `days` ngày; `okOnly`: chỉ tính lần đo thành công. */

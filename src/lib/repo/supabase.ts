@@ -1,8 +1,8 @@
 // Repo đọc từ Supabase Postgres bằng phiên người dùng (RLS có hiệu lực).
 import type { SupabaseClient } from '@supabase/supabase-js'
-import { iso, lastDataDate } from '../dates'
+import { addDays, iso, lastDataDate } from '../dates'
 import { missingFunction } from '../jobs/uptime-read'
-import { barsFromHours, hourlyBars, type HourRow } from '../keywords/view'
+import { barsFromHours, hourlyBars, rankRows, rankRowsFromSums, type HourRow, type RankRow } from '../keywords/view'
 import type {
   AlertRow, AlertStatus, DataSourceKind, Domain, Ga4Day, GscDay, GscQueryRow, MemberRef, Severity, TaskFilter, TaskRow, UptimeCheck,
 } from '../types'
@@ -16,6 +16,7 @@ interface Ga4Db { source: string; domain_id: string; date: string; sessions: num
 interface UptimeDb { domain_id: string; checked_at: string; status_code: number | null; ok: boolean; response_ms: number | null }
 interface AlertDb { id: string; domain_id: string; type: string; severity: Severity; message: string; status: AlertRow['status']; created_at: string; period_start: string | null; period_end: string | null; acked_at: string | null; resolved_at: string | null; resolved_by: string | null }
 interface TaskDb { id: string; domain_id: string; source: TaskRow['source']; alert_id: string | null; action_key: string | null; title: string; description: string; assignee_id: string | null; due_date: string | null; status: TaskRow['status']; result_note: string | null; done_on: string | null; created_at: string }
+interface KeywordRankDb { domain_id: string; query: string; cur_clicks: number | string; cur_impressions: number | string; cur_pos_weighted: number | string; prev_impressions: number | string; prev_pos_weighted: number | string; mock_only: boolean }
 const ALERT_COLS = 'id, domain_id, type, severity, message, status, created_at, period_start, period_end, acked_at, resolved_at, resolved_by'
 const TASK_COLS = 'id, domain_id, source, alert_id, action_key, title, description, assignee_id, due_date, status, result_note, done_on, created_at'
 
@@ -38,6 +39,20 @@ async function fetchAll<T>(build: (from: number, to: number) => PromiseLike<{ da
       if (rows.length < PAGE) return out
     }
   }
+}
+
+/** Đọc hết một hàm/bảng phân trang; trả lỗi (không ném) để nơi gọi quyết định lùi về cách cũ khi hàm chưa có. */
+async function rpcRows<T>(build: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: { message: string; code?: string } | null }>):
+  Promise<{ ok: true; rows: T[] } | { ok: false; error: { message: string; code?: string } }> {
+  const first = await build(0, PAGE - 1)
+  if (first.error) return { ok: false, error: first.error }
+  const rows = first.data ?? []
+  for (let from = PAGE; rows.length === from; from += PAGE) {
+    const next = await build(from, from + PAGE - 1)
+    if (next.error) return { ok: false, error: next.error }
+    rows.push(...(next.data ?? []))
+  }
+  return { ok: true, rows }
 }
 
 /** Một Repo sống trong một lần mở trang: layout và trang hỏi cùng một thứ thì chỉ đọc một lần, kể cả khi hỏi song song. */
@@ -187,6 +202,31 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
       }))
     },
 
+    async keywordRanks(endDate, hostname) {
+      const id = hostname ? await hostToId(hostname) : undefined
+      if (hostname && !id) return new Map()
+      const [map, res] = await Promise.all([idToHost(), rpcRows<KeywordRankDb>((a, b) => sb.rpc('keyword_ranks', { p_end: endDate, p_domain: id ?? null }).range(a, b))])
+      if (!res.ok) {
+        if (!missingFunction(res.error)) throw new Error(res.error.message)
+        // Chưa áp migration: đọc dòng thô theo từng web như trước.
+        const hosts = hostname ? [hostname] : [...map.values()]
+        return new Map(await Promise.all(hosts.map(async h => [h, rankRows(await repo.gscQueries(h, addDays(endDate, -13), endDate), endDate)] as const)))
+      }
+      // Dòng chỉ có số mô phỏng của web không truy cập được thì ẩn (như `visible`).
+      let rows = res.rows.filter(r => map.has(r.domain_id))
+      if (rows.some(r => r.mock_only)) {
+        const [last, domains] = await Promise.all([lastChecks(30), domainRows()])
+        const down = new Set(domains.filter(d => last.get(d.domain.hostname)?.ok === false).map(d => d.id))
+        rows = rows.filter(r => !(r.mock_only && down.has(r.domain_id)))
+      }
+      const byHost = new Map<string, KeywordRankDb[]>()
+      for (const r of rows) { const h = map.get(r.domain_id)!; byHost.set(h, [...(byHost.get(h) ?? []), r]) }
+      return new Map<string, RankRow[]>([...byHost].map(([h, list]) => [h, rankRowsFromSums(list.map(r => ({
+        query: r.query, curClicks: Number(r.cur_clicks), curImpressions: Number(r.cur_impressions), curPosWeighted: Number(r.cur_pos_weighted),
+        prevImpressions: Number(r.prev_impressions), prevPosWeighted: Number(r.prev_pos_weighted),
+      })))]))
+    },
+
     async uptime(hostname, days = 3) {
       const map = await idToHost()
       const id = hostname ? await hostToId(hostname) : undefined
@@ -302,6 +342,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     ga4Daily: ranged(repo.ga4Daily),
     uptime: once('uptime', repo.uptime),
     uptimeBars: once('uptimeBars', repo.uptimeBars),
+    keywordRanks: once('keywordRanks', repo.keywordRanks),
     recentUptime: once('recentUptime', repo.recentUptime),
     alerts: once('alerts', repo.alerts),
     lastSync: once('lastSync', repo.lastSync),
