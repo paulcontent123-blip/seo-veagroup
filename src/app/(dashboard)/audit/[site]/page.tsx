@@ -10,7 +10,7 @@ import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
 import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
-import { ApplyForm, AutoFixToggle, FixForm, RevertButton, ScanButton } from '../forms'
+import { ApplyForm, AutoFixToggle, CheckInstallButton, FixForm, RevertButton, ScanButton } from '../forms'
 import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
@@ -63,7 +63,10 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
             {isDemo && <> · <a href="/demo-site" target="_blank" rel="noopener noreferrer" className="text-accent">Mở site mẫu ↗</a></>}
           </p>
         </div>
-        {isAdmin && <ScanButton site={site} label={scan ? 'Quét lại' : 'Quét ngay'} strong />}
+        <div className="flex flex-wrap items-center gap-2">
+          {isAdmin && canFix && !isDemo && <CheckInstallButton site={site} />}
+          {isAdmin && <ScanButton site={site} label={scan ? 'Quét lại' : 'Quét ngay'} strong />}
+        </div>
       </div>
 
       {scan?.status === 'failed' && <p className="rounded-lg border border-bad/30 bg-bad/10 px-4 py-2 text-sm text-bad">Lần quét gần nhất thất bại: {scan.error}</p>}

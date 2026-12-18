@@ -1,0 +1,46 @@
+import { describe, expect, it, vi } from 'vitest'
+import { checkInstalled, pushRevalidate } from '../seo/site-link'
+
+const ok = (headers: Record<string, string> = {}, status = 200) => vi.fn(async () => new Response(null, { status, headers })) as unknown as typeof fetch
+
+describe('checkInstalled', () => {
+  it('có header x-seo-crm: 1 thì đã cài', async () => {
+    expect(await checkInstalled('xemtarot.com.vn', ok({ 'x-seo-crm': '1' }))).toBe(true)
+  })
+  it('thiếu header thì chưa cài', async () => {
+    expect(await checkInstalled('xemtarot.com.vn', ok())).toBe(false)
+  })
+  it('không kết nối được thì null', async () => {
+    expect(await checkInstalled('xemtarot.com.vn', vi.fn(async () => { throw new Error('x') }) as unknown as typeof fetch)).toBe(null)
+  })
+  it('chỉ nhận web trong danh sách, không nhận địa chỉ tùy ý', async () => {
+    const f = ok({ 'x-seo-crm': '1' })
+    expect(await checkInstalled('evil.com', f)).toBe(null)
+    expect(await checkInstalled('demo', f)).toBe(null)
+    expect(f).not.toHaveBeenCalled()
+  })
+})
+
+describe('pushRevalidate', () => {
+  it('thiếu khóa gốc thì không gọi', async () => {
+    const old = process.env.SEO_SITE_KEY; delete process.env.SEO_SITE_KEY
+    const f = ok()
+    expect(await pushRevalidate('xemtarot.com.vn', '/blog', f)).toBe(false)
+    expect(f).not.toHaveBeenCalled()
+    if (old) process.env.SEO_SITE_KEY = old
+  })
+  it('gửi khóa riêng của web, không gửi khóa gốc', async () => {
+    const old = process.env.SEO_SITE_KEY; process.env.SEO_SITE_KEY = 'khoa-goc-du-dai-16-ky-tu'
+    const f = ok()
+    expect(await pushRevalidate('xemtarot.com.vn', '/blog', f)).toBe(true)
+    const init = (f as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as RequestInit
+    const key = (init.headers as Record<string, string>)['x-seo-key']
+    expect(key).toHaveLength(64)
+    expect(key).not.toBe('khoa-goc-du-dai-16-ky-tu')
+    process.env.SEO_SITE_KEY = old
+  })
+  it('lỗi mạng thì trả false chứ không ném lỗi', async () => {
+    process.env.SEO_SITE_KEY = 'khoa-goc-du-dai-16-ky-tu'
+    expect(await pushRevalidate('xemtarot.com.vn', '/', vi.fn(async () => { throw new Error('x') }) as unknown as typeof fetch)).toBe(false)
+  })
+})

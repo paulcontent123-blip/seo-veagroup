@@ -28,7 +28,7 @@ export function fixPreview(issue: Pick<Issue, 'code' | 'url' | 'current'>, pageT
 }
 
 /** Những web được sửa từ dashboard. Web thật chỉ thêm vào đây sau khi đã cài gói nhận sửa đổi vào web đó. DB cũng chặn bằng seo_overrides_site_check. */
-export const FIXABLE_SITES: readonly string[] = ['demo', 'suaembe.com']
+export const FIXABLE_SITES: readonly string[] = ['demo', 'suaembe.com', 'xemtarot.com.vn', 'bookingkoc.com.vn']
 export const isFixableSite = (site: string) => FIXABLE_SITES.includes(site)
 
 /** Đường dẫn hợp lệ của một trang: web mẫu chỉ trong /demo-site, web thật thì ký tự thường gặp trong URL. */

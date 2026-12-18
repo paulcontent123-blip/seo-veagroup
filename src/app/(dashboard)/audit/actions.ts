@@ -5,6 +5,7 @@ import { createClient } from '@/lib/supabase/server'
 import { autoFixes } from '@/lib/seo/auto'
 import { FIX_VALUE, fixFieldOf, isFixableSite, pathAllowed } from '@/lib/seo/fixes'
 import { findIssues } from '@/lib/seo/rules'
+import { checkInstalled, pushRevalidate } from '@/lib/seo/site-link'
 import { DEMO_SITE, loadAudit, runScan } from '@/lib/seo/store'
 import { writeAuditLog } from '@/lib/users/admin-api'
 import { requireAdmin } from '@/lib/users/session'
@@ -82,6 +83,7 @@ async function save(userId: string, site: string, path: string, field: string, v
     return { error: /check constraint/i.test(error?.message ?? '') ? 'Database chưa nhận loại sửa này. Cần chạy file SQL 20261215000001_seo_fixes.sql.' : error?.message ?? 'Không áp dụng được' }
   }
   await writeAuditLog(userId, 'seo.apply', 'override', data.id, { site, path, field, value })
+  await pushRevalidate(site, path)   // web thật dựng sẵn trang: báo làm mới ngay để quét lại thấy bản mới
   return rescan(site, userId, 'Đã sửa')
 }
 
@@ -148,5 +150,17 @@ export async function revertOverride(_prev: AuditState, fd: FormData): Promise<A
   if (error) return { error: error.message }
   if (!data?.length) return { error: 'Bản này đã được hoàn tác' }
   await writeAuditLog(g.me.userId, 'seo.revert', 'override', id.data, data[0])
+  await pushRevalidate(String(data[0].site), String(data[0].path))
   return rescan(String(data[0].site), g.me.userId, 'Đã hoàn tác về giá trị gốc')
+}
+
+/** Kiểm tra web đã cài gói nhận sửa đổi chưa (đọc header x-seo-crm trên trang chủ). */
+export async function checkInstall(_prev: AuditState, fd: FormData): Promise<AuditState> {
+  const g = await requireAdmin()
+  if (!g.ok) return { error: g.error }
+  const site = String(fd.get('site') ?? '')
+  if (!isFixableSite(site) || site === DEMO_SITE) return { error: 'Web này chưa được bật sửa từ dashboard' }
+  const r = await checkInstalled(site)
+  if (r === null) return { error: 'Không kết nối được tới web, thử lại sau' }
+  return r ? { ok: 'Web đã cài gói nhận sửa đổi' } : { error: 'Web chưa cài gói (không thấy header x-seo-crm). Cần build và upload bản mới lên máy chủ.' }
 }

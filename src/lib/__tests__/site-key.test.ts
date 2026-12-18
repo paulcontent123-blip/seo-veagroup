@@ -30,9 +30,16 @@ describe('khóa riêng theo web', () => {
 
 describe('web và đường dẫn được sửa', () => {
   it('chỉ web trong danh sách', () => {
-    expect(FIXABLE_SITES).toEqual(['demo', 'suaembe.com'])
+    expect(FIXABLE_SITES).toEqual(['demo', 'suaembe.com', 'xemtarot.com.vn', 'bookingkoc.com.vn'])
     expect(isFixableSite('suaembe.com')).toBe(true)
     expect(isFixableSite('nothue.com')).toBe(false)
+  })
+  it('khóa xemtarot không mở được bookingkoc và ngược lại', () => {
+    const k = siteKeyFor(MASTER, 'xemtarot.com.vn')
+    expect(checkSiteKey(MASTER, 'xemtarot.com.vn', k)).toBe(true)
+    expect(checkSiteKey(MASTER, 'bookingkoc.com.vn', k)).toBe(false)
+    expect(pathAllowed('xemtarot.com.vn', '/blog/bai-viet-1')).toBe(true)
+    expect(pathAllowed('bookingkoc.com.vn', '/')).toBe(true)
   })
   it('đường dẫn web mẫu như cũ', () => {
     expect(pathAllowed('demo', '/demo-site/san-pham')).toBe(true)

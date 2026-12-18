@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { withToast } from '@/components/toast'
-import { applyFix, applyOverride, revertOverride, scanSite, setAutoFix, type AuditState } from './actions'
+import { applyFix, applyOverride, checkInstall, revertOverride, scanSite, setAutoFix, type AuditState } from './actions'
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-line/50 disabled:opacity-50'
 const primary = 'rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60'
@@ -85,6 +85,16 @@ export function RevertButton({ id }: { id: string }) {
     <form action={action} className="flex items-center gap-2">
       <input type="hidden" name="id" value={id} />
       <button disabled={pending} className={btn}>Hoàn tác</button>
+    </form>
+  )
+}
+
+export function CheckInstallButton({ site }: { site: string }) {
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(checkInstall), null)
+  return (
+    <form action={action}>
+      <input type="hidden" name="site" value={site} />
+      <button disabled={pending} className={btn}>{pending ? 'Đang kiểm…' : 'Kiểm tra cài đặt'}</button>
     </form>
   )
 }
