@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { DEMO_PAGES, demoMetadata } from '../../app/demo-site/content'
-import { FIX_VALUE, fixFieldOf, fixPreview } from '../seo/fixes'
+import { FIX_VALUE, fixFieldOf, fixModeOf, fixPreview } from '../seo/fixes'
 
 const page = (slug: string) => DEMO_PAGES.find(p => p.slug === slug)!
 const meta = (slug: string, over = {}) => demoMetadata(page(slug), 'https://w.vn', over)
@@ -24,5 +24,22 @@ describe('sửa lỗi index trên web giả', () => {
     expect(FIX_VALUE).toEqual({ canonical: 'self', robots: 'index', share: 'auto' })
     expect(fixPreview({ code: 'noindex', url: 'https://w.vn/a', current: 'noindex, follow' }, 't')).toMatchObject({ before: 'noindex, follow' })
     expect(fixPreview({ code: 'h1_missing', url: 'https://w.vn/a', current: null }, 't')).toBeNull()
+  })
+})
+
+describe('fixModeOf (thay đổi 016)', () => {
+  it('web đã cài gói: lỗi bấm Sửa, lỗi nhập nội dung, lỗi không sửa được', () => {
+    expect(fixModeOf('xemtarot.com.vn', 'og_missing')).toBe('click')
+    expect(fixModeOf('xemtarot.com.vn', 'noindex')).toBe('click')
+    expect(fixModeOf('suaembe.com', 'canonical_missing')).toBe('click')
+    expect(fixModeOf('xemtarot.com.vn', 'title_length')).toBe('input')
+    expect(fixModeOf('xemtarot.com.vn', 'desc_missing')).toBe('input')
+    expect(fixModeOf('xemtarot.com.vn', 'h1_missing')).toBeNull()
+    expect(fixModeOf('xemtarot.com.vn', 'host_duplicate')).toBeNull()
+  })
+  it('web chưa cài gói hoặc web mẫu thì không có cờ', () => {
+    expect(fixModeOf('bookingkoc.com.vn', 'og_missing')).toBeNull()
+    expect(fixModeOf('nothue.com', 'desc_missing')).toBeNull()
+    expect(fixModeOf('demo', 'og_missing')).toBeNull()
   })
 })

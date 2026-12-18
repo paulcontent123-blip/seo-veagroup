@@ -26,7 +26,7 @@ function Row({ i, names }: { i: AuditItem; names?: Map<string, string> }) {
           <b>{i.title}</b>
           {names && <Link href={`/domains/${i.hostname}`} className="text-xs text-muted hover:text-accent">{names.get(i.hostname) ?? i.hostname}</Link>}
           <Tag>{KIND_LABEL[i.kind]}</Tag>
-          {i.autoFixable && <Tag cls="bg-accent/10 text-accent">Sẽ tự sửa được (chưa tự sửa)</Tag>}
+          {i.fixMode && <Tag cls="bg-accent/10 text-accent">{i.fixMode === 'click' ? 'Bấm Sửa' : 'Nhập nội dung rồi Áp dụng'}</Tag>}
           {i.beforeOutage && <Tag>Quét trước khi sập</Tag>}
         </div>
         <p className="text-xs text-muted">{i.detail}</p>
@@ -40,7 +40,7 @@ function Row({ i, names }: { i: AuditItem; names?: Map<string, string> }) {
       </div>
       <div className="flex flex-col items-end gap-1 text-[11px] text-faint">
         {i.asOf && <span>{i.fromAlert && 'Phát hiện '}{when(i.asOf)}</span>}
-        {i.kind === 'seo' && <Link href={`/audit/${i.hostname}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-accent">Xem từng trang</Link>}
+        {i.kind === 'seo' && <Link href={i.fixMode ? `/audit/${i.hostname}?sev=fix` : `/audit/${i.hostname}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-accent">{i.fixMode ? 'Sửa ở trang của web' : 'Xem từng trang'}</Link>}
       </div>
     </li>
   )

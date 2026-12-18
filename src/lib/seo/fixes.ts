@@ -27,9 +27,27 @@ export function fixPreview(issue: Pick<Issue, 'code' | 'url' | 'current'>, pageT
   return { before: '(thiếu thẻ chia sẻ)', after: `og:title = "${pageTitle ?? ''}" kèm ảnh mặc định của web` }
 }
 
-/** Những web được sửa từ dashboard. Web thật chỉ thêm vào đây sau khi đã cài gói nhận sửa đổi vào web đó. DB cũng chặn bằng seo_overrides_site_check. */
-export const FIXABLE_SITES: readonly string[] = ['demo', 'suaembe.com', 'xemtarot.com.vn', 'bookingkoc.com.vn']
+/**
+ * Những web được sửa từ dashboard = web đã cài gói nhận sửa đổi (và web mẫu). Web thật chỉ thêm vào đây SAU KHI đã cài xong và kiểm bằng nút
+ * "Kiểm tra cài đặt": danh sách này quyết định nút Sửa, API cho web hỏi và tab "Hệ thống tự sửa" (thay đổi 016).
+ * DB cũng chặn bằng seo_overrides_site_check (đã cho phép sẵn bookingkoc.com.vn, chỉ cần thêm vào đây khi cài xong).
+ */
+export const FIXABLE_SITES: readonly string[] = ['demo', 'suaembe.com', 'xemtarot.com.vn']
 export const isFixableSite = (site: string) => FIXABLE_SITES.includes(site)
+
+/** Lỗi tiêu đề, mô tả: Admin nhập nội dung rồi bấm Áp dụng (máy không tự quyết được nội dung). */
+export const TEXT_FIX_CODES: ReadonlySet<IssueCode> = new Set<IssueCode>([
+  'title_missing', 'title_length', 'title_duplicate', 'desc_missing', 'desc_length', 'desc_duplicate',
+])
+
+export type FixMode = 'click' | 'input'
+
+/** Cách sửa một loại lỗi trên một web: 'click' bấm Sửa, 'input' nhập nội dung; null = không sửa được từ dashboard (loại lỗi này hoặc web chưa cài gói). */
+export function fixModeOf(site: string, code: string): FixMode | null {
+  if (site === 'demo' || !isFixableSite(site)) return null
+  if (fixFieldOf(code)) return 'click'
+  return TEXT_FIX_CODES.has(code as IssueCode) ? 'input' : null
+}
 
 /** Đường dẫn hợp lệ của một trang: web mẫu chỉ trong /demo-site, web thật thì ký tự thường gặp trong URL. */
 export function pathAllowed(site: string, path: string): boolean {

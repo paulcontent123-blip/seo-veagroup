@@ -51,11 +51,26 @@ describe('gom lỗi audit', () => {
     expect(run({ rows: [row({ hasData: false })] }).map(i => i.title)).toEqual(['Thiếu số Search Console'])
     expect(run({ rows: [row({ hasData: false, sessions: null })] })).toEqual([])
   })
-  it('một luật trên nhiều trang là một dòng; chỉ còn High và Medium; đánh dấu lỗi sẽ tự sửa được', () => {
+  it('một luật trên nhiều trang là một dòng; chỉ còn High và Medium; web chưa cài gói thì không đánh dấu sửa được', () => {
     const out = run({ issues: [issue('desc_missing', '/a', 'medium', 'description'), issue('desc_missing', '/b', 'medium', 'description'), issue('img_alt', '/a', 'low'), issue('noindex', '/c', 'high')] })
     expect(out.map(i => [i.topic, i.level])).toEqual([['scan:noindex', 'high'], ['scan:img_alt', 'medium'], ['scan:desc_missing', 'medium']].sort((a, b) => Number(b[1] === 'high') - Number(a[1] === 'high')))
-    expect(out.find(i => i.topic === 'scan:desc_missing')).toMatchObject({ autoFixable: true, evidence: ['/a', '/b'] })
-    expect(countAudit(out)).toEqual({ high: 1, medium: 2, data: 0, seo: 3, autoFixable: 1 })
+    expect(out.find(i => i.topic === 'scan:desc_missing')).toMatchObject({ fixMode: null, evidence: ['/a', '/b'] })
+    expect(countAudit(out)).toEqual({ high: 1, medium: 2, data: 0, seo: 3, fixable: 0 })
+  })
+  it('cờ sửa được chỉ có ở web đã cài gói: bấm Sửa, nhập nội dung, hoặc không', () => {
+    const domain = (hostname: string): DomainRow => ({ ...row(), domain: { ...row().domain, hostname } })
+    const issues = [issue('og_missing', '/'), issue('desc_missing', '/b', 'medium', 'description'), issue('h1_missing', '/c')]
+    const scan = { issues, scannedAt: '2026-12-10T00:00:00Z' }
+    const out = collectAudit({
+      rows: [domain('xemtarot.com.vn'), domain('bookingkoc.com.vn'), domain('a.com')], alerts: [], dataEnd: '2026-12-11',
+      scans: new Map([['xemtarot.com.vn', scan], ['bookingkoc.com.vn', scan], ['a.com', scan]]),
+    } satisfies AuditInput)
+    const mode = (host: string, topic: string) => out.find(i => i.hostname === host && i.topic === topic)?.fixMode
+    expect(mode('xemtarot.com.vn', 'scan:og_missing')).toBe('click')
+    expect(mode('xemtarot.com.vn', 'scan:desc_missing')).toBe('input')
+    expect(mode('xemtarot.com.vn', 'scan:h1_missing')).toBeNull()
+    for (const host of ['bookingkoc.com.vn', 'a.com']) for (const t of ['scan:og_missing', 'scan:desc_missing', 'scan:h1_missing']) expect(mode(host, t)).toBeNull()
+    expect(countAudit(out).fixable).toBe(2)
   })
   it('web không vào được mà chưa có cảnh báo sập: một dòng Medium; đã có cảnh báo thì không thêm', () => {
     const down = { ...row({ hasData: false, sessions: null }), unreachable: true }

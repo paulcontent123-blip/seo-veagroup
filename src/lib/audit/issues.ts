@@ -1,11 +1,12 @@
 // Gom lỗi từ mọi nguồn về một danh sách: 2 loại có dữ liệu, 2 mức, mỗi web mỗi "chuyện" chỉ một dòng (spec 010).
 // Hàm thuần: trang Audit, chi tiết domain, bảng Domains và báo cáo cùng gọi nên số luôn khớp.
 import { buildSeoActions, type SeoAction, type SeoActionKey } from '../rules/seo-actions'
+import { fixModeOf, type FixMode } from '../seo/fixes'
 import { HOW_TO, ISSUE_LABEL, type Issue, type IssueCode } from '../seo/rules'
 import type { AlertRow, Severity } from '../types'
 import { connectionOf, type DomainRow } from '../views'
 
-/** `data`: đọc số liệu; `seo`: quét trang. Loại thứ ba (tự sửa) là cờ `autoFixable` trên lỗi quét trang. */
+/** `data`: đọc số liệu; `seo`: quét trang. Loại thứ ba (hệ thống tự sửa) là cờ `fixMode` trên lỗi quét trang. */
 export type AuditKind = 'data' | 'seo'
 export type Level = 'high' | 'medium'
 
@@ -22,8 +23,8 @@ export interface AuditItem {
   evidence: string[]
   /** Thời điểm của số liệu làm căn cứ (lần quét, ngày phát hiện, ngày cuối có dữ liệu). */
   asOf: string | null
-  /** Hệ thống sẽ tự soạn sửa được (tiêu đề, mô tả). Hiện CHƯA tự sửa. */
-  autoFixable: boolean
+  /** Sửa được từ dashboard trên web đã cài gói: 'click' bấm Sửa, 'input' nhập nội dung rồi Áp dụng, null = không (thay đổi 016). */
+  fixMode: FixMode | null
   /** Sinh từ một cảnh báo đang mở (trang Alerts chỉ liệt kê những dòng này). */
   fromAlert: boolean
   /** Lỗi quét trang của web đang sập: số liệu từ trước khi sập. */
@@ -69,7 +70,7 @@ export function collectAudit({ rows, alerts, scans, dataEnd }: AuditInput): Audi
 function forDomain(row: DomainRow, alerts: AlertRow[], scan: { issues: Issue[]; scannedAt: string | null } | undefined, dataEnd: string): AuditItem[] {
   const hostname = row.domain.hostname
   const items = new Map<string, AuditItem>()
-  const base = { hostname, evidence: [] as string[], autoFixable: false, beforeOutage: false, fromAlert: false }
+  const base = { hostname, evidence: [] as string[], fixMode: null as FixMode | null, beforeOutage: false, fromAlert: false }
 
   for (const a of alerts) {
     const t = ALERT_TOPIC[a.type] ?? { topic: a.type, title: a.type, fix: '' }
@@ -122,7 +123,7 @@ function forDomain(row: DomainRow, alerts: AlertRow[], scan: { issues: Issue[]; 
       detail: paths.length > 1 ? `${paths.length} trang. Ví dụ: ${list[0].message}` : list[0].message,
       fix: HOW_TO[code] ?? null,
       evidence: paths.length > MAX_PATHS ? [...paths.slice(0, MAX_PATHS), `và ${paths.length - MAX_PATHS} trang khác`] : paths,
-      asOf: scan!.scannedAt, autoFixable: list.some(i => i.field), beforeOutage: !!down,
+      asOf: scan!.scannedAt, fixMode: fixModeOf(hostname, code), beforeOutage: !!down,
     })
   }
   return [...items.values()]
@@ -130,5 +131,5 @@ function forDomain(row: DomainRow, alerts: AlertRow[], scan: { issues: Issue[]; 
 
 export function countAudit(items: AuditItem[]) {
   const n = (f: (i: AuditItem) => boolean) => items.filter(f).length
-  return { high: n(i => i.level === 'high'), medium: n(i => i.level === 'medium'), data: n(i => i.kind === 'data'), seo: n(i => i.kind === 'seo'), autoFixable: n(i => i.autoFixable) }
+  return { high: n(i => i.level === 'high'), medium: n(i => i.level === 'medium'), data: n(i => i.kind === 'data'), seo: n(i => i.kind === 'seo'), fixable: n(i => i.fixMode !== null) }
 }

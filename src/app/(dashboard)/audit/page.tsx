@@ -31,7 +31,7 @@ function Tabs({ active }: { active: 'results' | 'rules' }) {
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
-const KINDS = [['', 'Tất cả'], ['data', 'Đọc dữ liệu'], ['seo', 'SEO Audit'], ['ai', 'Tự sửa bằng AI']] as const
+const KINDS = [['', 'Tất cả'], ['data', 'Đọc dữ liệu'], ['seo', 'SEO Audit'], ['fix', 'Hệ thống tự sửa']] as const
 const LEVELS = [['', 'Mọi mức'], ['high', 'High'], ['medium', 'Medium']] as const
 
 /** Nhóm nút dính liền, chọn một. */
@@ -72,7 +72,9 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
   ])
   const isAdmin = me?.role === 'admin'
 
-  const kind = KINDS.find(([v]) => v === one(sp.kind))?.[0] ?? ''
+  // `ai` là tên cũ của tab này, giữ để link cũ còn mở được.
+  const kindParam = one(sp.kind) === 'ai' ? 'fix' : one(sp.kind)
+  const kind = KINDS.find(([v]) => v === kindParam)?.[0] ?? ''
   const level = LEVELS.find(([v]) => v === one(sp.level))?.[0] ?? ''
   const site = domains.find(d => d.hostname === one(sp.site))?.hostname ?? ''
   const inKind = (k: typeof kind) => filterAudit(all, { kind: k, site })
@@ -145,8 +147,8 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
         </div>
       </div>
 
-      {kind === 'ai' && <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">Hệ thống chưa tự sửa lỗi nào. Đây là các lỗi tiêu đề, mô tả đã soạn được bản nháp và sẽ tự sửa được khi có kết nối vào web.{' '}
-        <Link href="/audit/demo" className="font-semibold underline">Tập sửa lỗi trên web giả →</Link></p>}
+      {kind === 'fix' && <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">Các lỗi hệ thống sửa được từ dashboard, trên những web đã cài gói nhận sửa đổi. Bấm &ldquo;Sửa ở trang của web&rdquo; để sửa. Máy tự sửa không cần bấm hiện chỉ có ở web mẫu.{' '}
+        <Link href="/audit/demo" className="underline">Thử trên web mẫu →</Link></p>}
       <Panel>
         {site || flat
           ? <AuditList items={list} names={site ? undefined : names} empty="Không có lỗi nào khớp bộ lọc." />

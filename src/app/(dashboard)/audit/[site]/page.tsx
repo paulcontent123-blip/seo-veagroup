@@ -4,7 +4,7 @@ import { Panel } from '@/components/ui'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { criteriaOf } from '@/lib/seo/catalog'
-import { FIX_LABEL, fixFieldOf, fixPreview, isFixableSite } from '@/lib/seo/fixes'
+import { FIX_LABEL, fixFieldOf, fixModeOf, fixPreview, isFixableSite } from '@/lib/seo/fixes'
 import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
 import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
@@ -46,7 +46,9 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const byUrl = new Map(pages.map(p => [p.url, p]))
   const issues = findIssues(pages, audit.siteChecks.get(site))
   const counts = countBySeverity(issues)
-  const list = sev ? issues.filter(i => (sev === 'high') === (i.severity === 'high')) : issues
+  // Bộ lọc "Sửa được" chỉ có ở web đã cài gói (thay đổi 016): gom các lỗi có nút Sửa hoặc ô nhập lên một chỗ.
+  const fixables = isDemo ? [] : issues.filter(i => fixModeOf(site, i.code) !== null)
+  const list = sev === 'fix' ? fixables : sev ? issues.filter(i => (sev === 'high') === (i.severity === 'high')) : issues
   const scan = scans.get(site)
   const applied = (overrides.data ?? []) as { id: string; path: string; field: string; value: string; original: string | null; applied_by: string | null }[]
   // Mỗi (trang, trường) chỉ cần một ô áp dụng dù có nhiều lỗi cùng trường.
@@ -96,7 +98,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       )}
 
       <div className="flex flex-wrap gap-2 text-xs">
-        {([['', `Tất cả (${issues.length})`], ['high', `High (${counts.high})`], ['medium', `Medium (${counts.medium + counts.low})`]] as const).map(([v, l]) => (
+        {([['', `Tất cả (${issues.length})`], ...(fixables.length || sev === 'fix' ? [['fix', `Sửa được (${fixables.length})`]] as const : []), ['high', `High (${counts.high})`], ['medium', `Medium (${counts.medium + counts.low})`]] as const).map(([v, l]) => (
           <Link key={v} href={v ? `/audit/${site}?sev=${v}` : `/audit/${site}`}
             className={`rounded-lg border px-3 py-1.5 ${sev === v ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`}>{l}</Link>
         ))}

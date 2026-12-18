@@ -105,7 +105,7 @@ const download = (body: BodyInit, name: string, format: keyof typeof TYPES) => n
 /** Báo cáo lỗi của trang Audit, đúng bộ lọc đang chọn. Excel: trang tổng theo web + trang chi tiết; CSV: chi tiết. */
 async function auditReport(q: URLSearchParams) {
   const pick = <const T extends string>(key: string, allowed: readonly T[]) => allowed.find(v => v === q.get(key)) ?? ('' as const)
-  const filter: AuditFilter = { kind: pick('kind', ['data', 'seo', 'ai']), level: pick('level', ['high', 'medium']), site: q.get('site') ?? '' }
+  const filter: AuditFilter = { kind: pick('kind', ['data', 'seo', 'fix', 'ai']), level: pick('level', ['high', 'medium']), site: q.get('site') ?? '' }
   const format = q.get('format') === 'csv' ? 'csv' : 'xlsx'
 
   const repo = await getRepo()
@@ -117,7 +117,7 @@ async function auditReport(q: URLSearchParams) {
   const name = `vea-seo-audit-${filter.site || 'tat-ca'}-${repo.dataEnd()}`
   if (format === 'csv') return download(toCsv(DETAIL_HEADER, detailRows(items, names)), name, format)
 
-  const scope = [filter.site || 'mọi web', filter.kind === 'ai' ? 'sẽ tự sửa được' : filter.kind === 'data' ? 'đọc dữ liệu' : filter.kind === 'seo' ? 'SEO Audit' : 'mọi loại', filter.level ? `mức ${filter.level}` : 'mọi mức'].join(' · ')
+  const scope = [filter.site || 'mọi web', filter.kind === 'fix' || filter.kind === 'ai' ? 'hệ thống sửa được' : filter.kind === 'data' ? 'đọc dữ liệu' : filter.kind === 'seo' ? 'SEO Audit' : 'mọi loại', filter.level ? `mức ${filter.level}` : 'mọi mức'].join(' · ')
   const wb = new ExcelJS.Workbook()
   const sheet = (title: string, header: string[], rows: (string | number)[][], widths: number[]) => {
     const ws = wb.addWorksheet(title, { views: [{ state: 'frozen', ySplit: 3 }] })
