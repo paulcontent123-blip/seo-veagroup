@@ -7,7 +7,11 @@ import { siteKeyFor } from './site-key'
 
 const origin = (site: string) => (isFixableSite(site) && site !== 'demo' ? `https://${site}` : null)
 
-/** Báo web làm mới trang `path`. Lỗi gì cũng trả false, không làm hỏng thao tác sửa (web sẽ tự làm mới sau vài phút). */
+/**
+ * Báo web làm mới trang `path`, rồi ghé trang đó một lần: web phát bản cũ cho lượt xem đầu và dựng lại ở nền, nên nếu không ghé thì lần
+ * quét lại ngay sau đó vẫn thấy bản cũ. Trả true nếu web nhận lệnh làm mới. Lỗi gì cũng trả false, không làm hỏng thao tác sửa
+ * (web sẽ tự làm mới sau tối đa 1 giờ).
+ */
 export async function pushRevalidate(site: string, path: string, fetcher: typeof fetch = fetch): Promise<boolean> {
   const base = origin(site)
   const master = process.env.SEO_SITE_KEY
@@ -20,7 +24,9 @@ export async function pushRevalidate(site: string, path: string, fetcher: typeof
       signal: AbortSignal.timeout(5000),
       cache: 'no-store',
     })
-    return res.ok
+    if (!res.ok) return false
+    await fetcher(`${base}${path}`, { method: 'GET', signal: AbortSignal.timeout(8000), cache: 'no-store' }).then(r => r.body?.cancel(), () => {})
+    return true
   } catch { return false }
 }
 

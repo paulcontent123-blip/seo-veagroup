@@ -1,19 +1,32 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { Panel } from '@/components/ui'
 import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { criteriaOf } from '@/lib/seo/catalog'
+import { BATCH_CAP, planBatch } from '@/lib/seo/batch'
 import { FIX_LABEL, fixFieldOf, fixModeOf, fixPreview, isFixableSite } from '@/lib/seo/fixes'
 import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
 import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
-import { ApplyForm, AutoFixToggle, CheckInstallButton, FixForm, RevertButton, ScanButton } from '../forms'
+import { ApplyForm, AutoFixToggle, BatchFixButton, CheckInstallButton, FixForm, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
 import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
+
+interface AppliedRow { id: string; path: string; field: string; value: string; original: string | null; applied_at: string; applied_by: string | null; batch_id?: string | null }
+
+/** Sửa đổi đang áp dụng. Chưa chạy migration batch_id thì đọc không có cột đó (trang vẫn chạy, chỉ chưa gom được theo đợt). */
+async function loadApplied(sb: SupabaseClient, site: string): Promise<AppliedRow[]> {
+  const cols = 'id, path, field, value, original, applied_at, applied_by'
+  const q = (c: string) => sb.from('seo_overrides').select(c).eq('site', site).eq('status', 'applied').order('applied_at', { ascending: false })
+  const withBatch = await q(`${cols}, batch_id`)
+  if (!withBatch.error) return (withBatch.data ?? []) as unknown as AppliedRow[]
+  return ((await q(cols)).data ?? []) as unknown as AppliedRow[]
+}
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const SEV: Record<IssueSeverity, { label: string; cls: string }> = {
@@ -37,7 +50,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const sb = await createClient()
   const [me, scans, audit, overrides, autoSetting] = await Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site),
-    canFix ? sb.from('seo_overrides').select('id, path, field, value, original, applied_at, applied_by').eq('site', site).eq('status', 'applied').order('applied_at', { ascending: false }) : Promise.resolve({ data: [] }),
+    canFix ? loadApplied(sb, site).then(data => ({ data })) : Promise.resolve({ data: [] as AppliedRow[] }),
     isDemo ? sb.from('app_settings').select('value').eq('key', 'seo_auto_fix_demo').maybeSingle() : Promise.resolve({ data: null }),
   ])
   const isAdmin = me?.role === 'admin'
@@ -50,7 +63,17 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const fixables = isDemo ? [] : issues.filter(i => fixModeOf(site, i.code) !== null)
   const list = sev === 'fix' ? fixables : sev ? issues.filter(i => (sev === 'high') === (i.severity === 'high')) : issues
   const scan = scans.get(site)
-  const applied = (overrides.data ?? []) as { id: string; path: string; field: string; value: string; original: string | null; applied_by: string | null }[]
+  const applied = (overrides.data ?? []) as AppliedRow[]
+  // Các sửa đổi cùng một đợt (từ 2 trang còn áp dụng) gom thành một dòng; còn lại hiện lẻ như cũ.
+  const byBatch = new Map<string, AppliedRow[]>()
+  for (const o of applied) if (o.batch_id) byBatch.set(o.batch_id, [...(byBatch.get(o.batch_id) ?? []), o])
+  const batches = [...byBatch].filter(([, rows]) => rows.length > 1)
+  const inBatch = new Set(batches.flatMap(([, rows]) => rows.map(r => r.id)))
+  const singles = applied.filter(o => !inBatch.has(o.id))
+  // Sửa hàng loạt: mỗi loại lỗi bấm-một-lần còn từ 2 trang cần sửa là một dòng. Danh sách trang thật do máy chủ lấy lại khi bấm.
+  const batchPlans = canFix && !isDemo && isAdmin
+    ? [...new Set(issues.map(i => i.code))].map(code => ({ code, plan: planBatch(site, issues, applied, code) })).flatMap(x => (x.plan && x.plan.total >= 2 ? [{ code: x.code, plan: x.plan }] : []))
+    : []
   // Mỗi (trang, trường) chỉ cần một ô áp dụng dù có nhiều lỗi cùng trường.
   const formShown = new Set<string>()
 
@@ -85,13 +108,34 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       )}
 
       {canFix && applied.length > 0 && (
-        <Panel title="Đang áp dụng" sub="Web đọc các giá trị này từ CRM">
-          <ul>{applied.map(o => (
+        <Panel title="Đang áp dụng" sub={`${applied.length} sửa đổi · web đọc các giá trị này từ CRM`} action={isAdmin ? <RefreshAppliedButton site={site} /> : undefined}>
+          <ul>{batches.map(([id, rows]) => (
+            <li key={id} className="flex flex-wrap items-start gap-3 border-b border-line/60 px-4 py-2 text-xs last:border-0">
+              <details className="min-w-0 flex-1 basis-64">
+                <summary className="cursor-pointer"><span className="font-semibold">Đợt {rows.length} trang</span> <span className="rounded bg-line px-1.5 py-0.5 text-muted">{FIX_LABEL[rows[0].field] ?? rows[0].field}</span> <span className="text-muted">· {fmtDateTime(rows[0].applied_at)}</span></summary>
+                <ul className="mt-1 space-y-1">{rows.map(o => (
+                  <li key={o.id} className="flex items-center gap-2"><span className="min-w-0 flex-1 break-all">{o.path}</span>{isAdmin && <RevertButton id={o.id} />}</li>
+                ))}</ul>
+              </details>
+              {isAdmin && <RevertBatchButton batch={id} count={rows.length} />}
+            </li>
+          ))}{singles.map(o => (
             <li key={o.id} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-4 py-2 text-xs last:border-0">
               <span className="font-semibold">{o.path}</span><span className="rounded bg-line px-1.5 py-0.5 text-muted">{FIX_LABEL[o.field] ?? o.field}</span>
               {o.applied_by === null && <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">tự sửa</span>}
               <span className="min-w-0 flex-1 basis-48">{o.field === 'title' || o.field === 'description' ? o.value : `Đã sửa (trước: ${o.original ?? 'không có'})`}</span>
               {isAdmin && <RevertButton id={o.id} />}
+            </li>
+          ))}</ul>
+        </Panel>
+      )}
+
+      {sev === 'fix' && batchPlans.length > 0 && (
+        <Panel title="Sửa hàng loạt" sub={`Một lần bấm cho cả loại lỗi, tối đa ${BATCH_CAP} trang mỗi đợt, hoàn tác được cả đợt`}>
+          <ul>{batchPlans.map(({ code, plan }) => (
+            <li key={code} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-4 py-2 text-xs last:border-0">
+              <span className="min-w-0 flex-1 basis-48"><b>{ISSUE_LABEL[code]}</b> <span className="text-muted">· {plan.total} trang{plan.remaining ? `, đợt này ${plan.items.length}` : ''}</span></span>
+              <BatchFixButton site={site} code={code} label={ISSUE_LABEL[code]} paths={plan.items.map(i => i.path)} total={plan.total} />
             </li>
           ))}</ul>
         </Panel>

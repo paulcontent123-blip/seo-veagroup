@@ -39,6 +39,22 @@ describe('pushRevalidate', () => {
     expect(key).not.toBe('khoa-goc-du-dai-16-ky-tu')
     process.env.SEO_SITE_KEY = old
   })
+  it('sau khi báo làm mới thì ghé trang một lần để web dựng lại ngay', async () => {
+    process.env.SEO_SITE_KEY = 'khoa-goc-du-dai-16-ky-tu'
+    const f = ok()
+    expect(await pushRevalidate('xemtarot.com.vn', '/boi-bai-tarot/cong-viec', f)).toBe(true)
+    const calls = (f as unknown as ReturnType<typeof vi.fn>).mock.calls
+    expect(calls).toHaveLength(2)
+    expect(calls[0][0]).toBe('https://xemtarot.com.vn/api/seo-crm/revalidate')
+    expect(calls[1][0]).toBe('https://xemtarot.com.vn/boi-bai-tarot/cong-viec')
+    expect((calls[1][1] as RequestInit).method).toBe('GET')
+  })
+  it('web từ chối lệnh làm mới thì không ghé trang và trả false', async () => {
+    process.env.SEO_SITE_KEY = 'khoa-goc-du-dai-16-ky-tu'
+    const f = ok({}, 401)
+    expect(await pushRevalidate('xemtarot.com.vn', '/', f)).toBe(false)
+    expect(f).toHaveBeenCalledTimes(1)
+  })
   it('lỗi mạng thì trả false chứ không ném lỗi', async () => {
     process.env.SEO_SITE_KEY = 'khoa-goc-du-dai-16-ky-tu'
     expect(await pushRevalidate('xemtarot.com.vn', '/', vi.fn(async () => { throw new Error('x') }) as unknown as typeof fetch)).toBe(false)
