@@ -8,7 +8,7 @@ export const FIX_VALUE: Record<FixField, string> = { canonical: 'self', robots: 
 const FIELD_OF: Partial<Record<IssueCode, FixField>> = {
   noindex: 'robots', snippet_blocked: 'robots',
   canonical_missing: 'canonical', canonical_other_host: 'canonical', canonical_not_self: 'canonical',
-  canonical_not_https: 'canonical', canonical_to_home: 'canonical',
+  canonical_not_https: 'canonical', canonical_to_home: 'canonical', canonical_pagination: 'canonical',
   og_missing: 'share',
 }
 

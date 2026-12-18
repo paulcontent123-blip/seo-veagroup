@@ -1,5 +1,6 @@
+import { fixFieldOf } from '../seo/fixes'
 import { describe, expect, it } from 'vitest'
-import { autoFixes } from '../seo/auto'
+import { AUTO_CODES, autoFixes } from '../seo/auto'
 import type { IssueCode } from '../seo/rules'
 
 const issue = (code: IssueCode, path: string) => ({ code, path })
@@ -23,4 +24,8 @@ describe('chế độ Tự sửa', () => {
     ], ON)
     expect(out.map(f => f.path)).toEqual(['/b'])
   })
+})
+
+it('lỗi nào cho tự sửa thì phải có cách sửa', () => {
+  for (const code of AUTO_CODES) expect(fixFieldOf(code), code).not.toBeNull()
 })
