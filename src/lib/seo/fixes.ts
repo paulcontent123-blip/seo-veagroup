@@ -30,9 +30,9 @@ export function fixPreview(issue: Pick<Issue, 'code' | 'url' | 'current'>, pageT
 /**
  * Những web được sửa từ dashboard = web đã cài gói nhận sửa đổi (và web mẫu). Web thật chỉ thêm vào đây SAU KHI đã cài xong và kiểm bằng nút
  * "Kiểm tra cài đặt": danh sách này quyết định nút Sửa, API cho web hỏi và tab "Hệ thống tự sửa" (thay đổi 016).
- * DB cũng chặn bằng seo_overrides_site_check (đã cho phép sẵn bookingkoc.com.vn, chỉ cần thêm vào đây khi cài xong).
+ * DB cũng chặn bằng seo_overrides_site_check.
  */
-export const FIXABLE_SITES: readonly string[] = ['demo', 'suaembe.com', 'xemtarot.com.vn']
+export const FIXABLE_SITES: readonly string[] = ['demo', 'suaembe.com', 'xemtarot.com.vn', 'bookingkoc.com.vn']
 export const isFixableSite = (site: string) => FIXABLE_SITES.includes(site)
 
 /** Lỗi tiêu đề, mô tả: Admin nhập nội dung rồi bấm Áp dụng (máy không tự quyết được nội dung). */

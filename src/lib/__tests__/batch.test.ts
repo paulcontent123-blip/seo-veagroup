@@ -36,6 +36,6 @@ describe('planBatch', () => {
   })
   it('bỏ đường dẫn không hợp lệ và web chưa cài gói', () => {
     expect(planBatch(SITE, [iss('og_missing', '/a?x=1'), iss('og_missing', '/ok')], [], 'og_missing')!.items.map(i => i.path)).toEqual(['/ok'])
-    expect(planBatch('bookingkoc.com.vn', [iss('og_missing', '/a')], [], 'og_missing')!.items).toEqual([])
+    expect(planBatch('nothue.com', [iss('og_missing', '/a')], [], 'og_missing')!.items).toEqual([])
   })
 })

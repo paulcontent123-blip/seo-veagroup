@@ -38,7 +38,7 @@ describe('fixModeOf (thay đổi 016)', () => {
     expect(fixModeOf('xemtarot.com.vn', 'host_duplicate')).toBeNull()
   })
   it('web chưa cài gói hoặc web mẫu thì không có cờ', () => {
-    expect(fixModeOf('bookingkoc.com.vn', 'og_missing')).toBeNull()
+    expect(fixModeOf('nothue.com', 'og_missing')).toBeNull()
     expect(fixModeOf('nothue.com', 'desc_missing')).toBeNull()
     expect(fixModeOf('demo', 'og_missing')).toBeNull()
   })

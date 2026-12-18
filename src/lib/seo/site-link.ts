@@ -7,6 +7,10 @@ import { siteKeyFor } from './site-key'
 
 const origin = (site: string) => (isFixableSite(site) && site !== 'demo' ? `https://${site}` : null)
 
+/** Web chạy WordPress (cài gói bằng mu-plugin, thay đổi 019): đường nhận lệnh làm mới khác web Next.js. */
+const WORDPRESS_SITES: readonly string[] = ['bookingkoc.com.vn']
+export const refreshEndpoint = (site: string) => (WORDPRESS_SITES.includes(site) ? '/wp-json/vea-seo/v1/purge' : '/api/seo-crm/revalidate')
+
 /**
  * Báo web làm mới trang `path`, rồi ghé trang đó một lần: web phát bản cũ cho lượt xem đầu và dựng lại ở nền, nên nếu không ghé thì lần
  * quét lại ngay sau đó vẫn thấy bản cũ. Trả true nếu web nhận lệnh làm mới. Lỗi gì cũng trả false, không làm hỏng thao tác sửa
@@ -17,7 +21,7 @@ export async function pushRevalidate(site: string, path: string, fetcher: typeof
   const master = process.env.SEO_SITE_KEY
   if (!base || !master || master.length < 16) return false
   try {
-    const res = await fetcher(`${base}/api/seo-crm/revalidate`, {
+    const res = await fetcher(`${base}${refreshEndpoint(site)}`, {
       method: 'POST',
       headers: { 'content-type': 'application/json', 'x-seo-key': siteKeyFor(master, site) },
       body: JSON.stringify({ path }),

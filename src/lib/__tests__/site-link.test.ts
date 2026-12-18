@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { checkInstalled, pushRevalidate } from '../seo/site-link'
+import { checkInstalled, pushRevalidate, refreshEndpoint } from '../seo/site-link'
 
 const ok = (headers: Record<string, string> = {}, status = 200) => vi.fn(async () => new Response(null, { status, headers })) as unknown as typeof fetch
 
@@ -18,6 +18,14 @@ describe('checkInstalled', () => {
     expect(await checkInstalled('evil.com', f)).toBe(null)
     expect(await checkInstalled('demo', f)).toBe(null)
     expect(f).not.toHaveBeenCalled()
+  })
+})
+
+describe('refreshEndpoint', () => {
+  it('web WordPress dùng đường riêng, web Next.js dùng đường cũ', () => {
+    expect(refreshEndpoint('bookingkoc.com.vn')).toBe('/wp-json/vea-seo/v1/purge')
+    expect(refreshEndpoint('xemtarot.com.vn')).toBe('/api/seo-crm/revalidate')
+    expect(refreshEndpoint('suaembe.com')).toBe('/api/seo-crm/revalidate')
   })
 })
 

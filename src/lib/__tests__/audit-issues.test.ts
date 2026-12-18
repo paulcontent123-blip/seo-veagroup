@@ -62,14 +62,14 @@ describe('gom lỗi audit', () => {
     const issues = [issue('og_missing', '/'), issue('desc_missing', '/b', 'medium', 'description'), issue('h1_missing', '/c')]
     const scan = { issues, scannedAt: '2026-12-10T00:00:00Z' }
     const out = collectAudit({
-      rows: [domain('xemtarot.com.vn'), domain('bookingkoc.com.vn'), domain('a.com')], alerts: [], dataEnd: '2026-12-11',
-      scans: new Map([['xemtarot.com.vn', scan], ['bookingkoc.com.vn', scan], ['a.com', scan]]),
+      rows: [domain('xemtarot.com.vn'), domain('nothue.com'), domain('a.com')], alerts: [], dataEnd: '2026-12-11',
+      scans: new Map([['xemtarot.com.vn', scan], ['nothue.com', scan], ['a.com', scan]]),
     } satisfies AuditInput)
     const mode = (host: string, topic: string) => out.find(i => i.hostname === host && i.topic === topic)?.fixMode
     expect(mode('xemtarot.com.vn', 'scan:og_missing')).toBe('click')
     expect(mode('xemtarot.com.vn', 'scan:desc_missing')).toBe('input')
     expect(mode('xemtarot.com.vn', 'scan:h1_missing')).toBeNull()
-    for (const host of ['bookingkoc.com.vn', 'a.com']) for (const t of ['scan:og_missing', 'scan:desc_missing', 'scan:h1_missing']) expect(mode(host, t)).toBeNull()
+    for (const host of ['nothue.com', 'a.com']) for (const t of ['scan:og_missing', 'scan:desc_missing', 'scan:h1_missing']) expect(mode(host, t)).toBeNull()
     expect(countAudit(out).fixable).toBe(2)
   })
   it('web không vào được mà chưa có cảnh báo sập: một dòng Medium; đã có cảnh báo thì không thêm', () => {
