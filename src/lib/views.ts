@@ -41,14 +41,18 @@ export function sortByConnection(rows: DomainRow[]): DomainRow[] {
     || a.domain.displayName.localeCompare(b.domain.displayName, 'vi'))
 }
 
-export async function loadDomainRows(repo: Repo, period: Period, span?: { from: string; to: string }): Promise<DomainRow[]> {
+/** `hostname`: chỉ dựng dòng của một web (đọc số liệu của riêng web đó). */
+export async function loadDomainRows(repo: Repo, period: Period, span?: { from: string; to: string }, hostname?: string): Promise<DomainRow[]> {
   const prev = previousPeriod(period.from, period.to)
-  const [domains, gsc, lastOf, ga4] = await Promise.all([
+  const [all, gsc, lastOf, ga4] = await Promise.all([
     repo.listDomains(),
-    repo.gscDaily(span?.from ?? prev.from, span?.to ?? period.to),
+    repo.gscDaily(span?.from ?? prev.from, span?.to ?? period.to, hostname),
     repo.lastChecks(30),   // 30 ngày để trạng thái không mất khi lâu chưa kiểm tra
-    repo.ga4Daily(span?.from ?? period.from, span?.to ?? period.to),
+    repo.ga4Daily(span?.from ?? period.from, span?.to ?? period.to, hostname),
   ])
+  const domains = hostname ? all.filter(d => d.hostname === hostname) : all
+  const gscOf = new Map<string, typeof gsc>()
+  for (const r of gsc) { const list = gscOf.get(r.hostname); if (list) list.push(r); else gscOf.set(r.hostname, [r]) }
   const sessionsOf = new Map<string, number>()
   const usersOf = new Map<string, number>()
   for (const r of inRange(ga4, period.from, period.to)) {
@@ -56,7 +60,7 @@ export async function loadDomainRows(repo: Repo, period: Period, span?: { from: 
     usersOf.set(r.hostname, (usersOf.get(r.hostname) ?? 0) + r.totalUsers)
   }
   return domains.map(domain => {
-    const mine = gsc.filter(r => r.hostname === domain.hostname)
+    const mine = gscOf.get(domain.hostname) ?? []
     const cur = summarize(inRange(mine, period.from, period.to))
     const pv = summarize(inRange(mine, prev.from, prev.to))
     const last = lastOf.get(domain.hostname) ?? null

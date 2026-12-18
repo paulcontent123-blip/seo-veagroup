@@ -2,6 +2,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { parsePeriod } from '../period'
 import type { Repo } from '../repo/types'
+import type { PageData } from '../seo/parse'
 import { findIssues } from '../seo/rules'
 import { loadAudit, loadLatestScans, type ScanRow } from '../seo/store'
 import { loadDomainRows } from '../views'
@@ -18,15 +19,17 @@ export interface LoadOptions {
 export async function loadAuditItems(repo: Repo, sb: SupabaseClient | null, { hostname, scanned, latest }: LoadOptions = {}): Promise<AuditItem[]> {
   const end = repo.dataEnd()
   const [allRows, alerts, pagesData, scans] = await Promise.all([
-    loadDomainRows(repo, parsePeriod({}, end)),
+    loadDomainRows(repo, parsePeriod({}, end), undefined, hostname),
     repo.alerts(),
     scanned ?? (sb ? loadAudit(sb, hostname, { text: false }) : null),
     latest ?? (sb ? loadLatestScans(sb, hostname) : null),
   ])
   const rows = hostname ? allRows.filter(r => r.domain.hostname === hostname) : allRows
+  const pagesOf = new Map<string, PageData[]>()
+  for (const p of pagesData?.rows ?? []) { const list = pagesOf.get(p.site); if (list) list.push(p.page); else pagesOf.set(p.site, [p.page]) }
   const byHost = new Map(rows.map(r => {
     const host = r.domain.hostname
-    const pages = pagesData?.rows.filter(p => p.site === host).map(p => p.page) ?? []
+    const pages = pagesOf.get(host) ?? []
     // Lần quét gần nhất thất bại thì trang đang lưu là của lần trước: không ghi thời điểm của lần hỏng.
     const scan = scans?.get(host)
     return [host, { issues: findIssues(pages, pagesData?.siteChecks.get(host)), scannedAt: scan?.status === 'success' ? scan.startedAt : null }]

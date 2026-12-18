@@ -9,31 +9,39 @@ import { STALE_SYNC_HOURS, syncIsStale } from '@/lib/views'
 import { redirect } from 'next/navigation'
 import { supabaseConfigured } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
+import { sessionRedirect } from '@/lib/users/redirect'
 
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60   // nút Sync chạy đồng bộ + kiểm tra uptime
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  const repo = await getRepo()
+  // Phiên và các truy vấn repo chạy cùng lúc; việc chuyển hướng quyết định sau khi có phiên.
+  const configured = supabaseConfigured()
+  const sessionP = configured ? getSessionProfile() : null
+  const dataP = Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync(), repo.listDomains()])
+  const taskCountP = TASKS_ENABLED && sessionP && repo.tasksSupported
+    ? sessionP.then(me => (me && me.status === 'active' ? repo.openTaskCount(me.userId) : 0))
+    : Promise.resolve(0)
+  // Nếu phải chuyển hướng thì các lời hứa còn dang dở không được thành lỗi chưa xử lý.
+  void dataP.catch(() => {}); void taskCountP.catch(() => {})
+
   let user = 'Chế độ dev (chưa cấu hình đăng nhập)'
   let isAdmin = false
   let authed = false
-  let userId: string | null = null
-  if (supabaseConfigured()) {
-    const me = await getSessionProfile()
-    if (!me) redirect('/login')
-    if (me.status !== 'active') redirect('/auth/signout?reason=disabled')
-    if (me.mustChangePassword) redirect('/account/password')
-    user = me.email
-    isAdmin = me.role === 'admin'
+  if (sessionP) {
+    const me = await sessionP
+    const to = sessionRedirect(me)
+    if (to) redirect(to)
+    user = me!.email
+    isAdmin = me!.role === 'admin'
     authed = true
-    userId = me.userId
   }
 
-  const repo = await getRepo()
-  const [kind, alerts, last, domains] = await Promise.all([repo.sourceKind(), repo.alerts(), repo.lastSync(), repo.listDomains()])
+  const [kind, alerts, last, domains] = await dataP
   // Số trên menu Alerts: mọi cảnh báo đang mở; đỏ nếu mà người này chưa xem (AlertBadge lọc ở trình duyệt).
   const urgent = alerts.filter(a => a.status !== 'resolved')
-  const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
+  const taskCount = await taskCountP
 
   const nav = { domainCount: domains.length, urgentAlerts: urgent.map(a => ({ id: a.id, severity: a.severity })), taskCount, userLabel: user, isAdmin, canSignOut: authed }
 
