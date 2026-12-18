@@ -32,25 +32,27 @@ body { background: var(--bg); color: var(--fg); font-family: var(--font-sans); f
 .tabular { font-variant-numeric: tabular-nums; }
 
 /*
- * Kiểu chữ theo demo gốc (legacy/vea-seo-final.html). Viết ngoài @layer nên được ưu tiên hơn lớp tiện ích
- * của Tailwind, nhờ vậy áp dụng đồng loạt cho mọi trang.
+ * Kiểu chữ theo demo gốc (legacy/vea-seo-final.html). Nằm trong @layer components: áp đồng loạt cho mọi trang
+ * nhưng class tiện ích của Tailwind (text-lg, text-sm…) ghi đè được khi một phần tử cần khác.
+ * Viết ngoài @layer thì luật này thắng mọi class và làm các class cỡ chữ ở từng trang mất tác dụng.
  */
-main h1 { font-size: 14px; line-height: 1.4; font-weight: 700; }
-main h2 { font-size: 13px; line-height: 1.4; font-weight: 700; }
-main header p { font-size: 11px; color: var(--faint); }
+@layer components {
+  main h1 { font-size: 18px; line-height: 1.4; font-weight: 700; }
+  main h2 { font-size: 13px; line-height: 1.4; font-weight: 700; }
+  main header p { font-size: 11px; color: var(--faint); }
 
-main table th {
-  font-size: 11px; font-weight: 700; color: var(--faint);
-  text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
-  padding-top: 9px; padding-bottom: 9px;
+  main table th {
+    font-size: 11px; font-weight: 700; color: var(--faint);
+    text-transform: uppercase; letter-spacing: .05em; white-space: nowrap;
+    padding-top: 9px; padding-bottom: 9px;
+  }
+  main table td { font-size: 12px; padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
+  /* Cột số trong bảng dùng phông đơn cách như demo */
+  main table td.text-right { font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
+
+  /* Nút và thẻ lọc */
+  main button, main a.rounded-lg { font-size: 12px; font-weight: 600; }
 }
-main table td { font-size: 12px; padding-top: 10px; padding-bottom: 10px; vertical-align: middle; }
-/* Cột số trong bảng dùng phông đơn cách như demo */
-main table td.text-right { font-family: 'Courier New', ui-monospace, monospace; font-size: 12px; font-variant-numeric: tabular-nums; }
-
-/* Nút và thẻ lọc */
-main button, main a.rounded-lg { font-size: 12px; font-weight: 600; }
-
 
 /* Thông báo trượt vào từ phải */
 @keyframes toast-in { from { opacity: 0; transform: translateX(16px); } to { opacity: 1; transform: none; } }

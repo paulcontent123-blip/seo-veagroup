@@ -34,11 +34,11 @@ function AddForm({ groups, onClose }: { groups: Group[]; onClose: () => void }) 
   }, null)
   const bind = (k: keyof typeof values) => ({ name: k, value: values[k], onChange: (e: React.ChangeEvent<HTMLInputElement>) => setValues(v => ({ ...v, [k]: e.target.value })) })
   return (
-    <form action={action} className="mt-3 space-y-2 border-t border-line pt-3">
+    <form action={action} className="mb-3.5 space-y-2 rounded-lg border border-line bg-bg p-3">
       <p className="text-xs font-semibold text-ok">➕ Thêm domain mới vào hệ thống</p>
       <p className="text-[11px] text-faint">Domain mới nằm ở mục Chưa deploy cho đến khi kiểm tra thấy web truy cập được (bấm Sync).</p>
       <div className="grid gap-2 sm:grid-cols-2">
-        <input {...bind('hostname')} required placeholder="example.com" aria-label="Website" className={field} />
+        <input {...bind('hostname')} required autoFocus placeholder="example.com" aria-label="Website" className={field} />
         <GroupSelect groups={groups} />
         <input {...bind('displayName')} required maxLength={80} placeholder="Tên hiển thị" aria-label="Tên hiển thị" className={field} />
         <input {...bind('gsc')} placeholder="Property GSC (tùy chọn)" aria-label="Property GSC" className={field} />
@@ -115,8 +115,11 @@ export function DomainManager({ domains, groups }: { domains: DomainItem[]; grou
           <h2 className="text-[13px] font-bold">🌐 Quản lý Domain</h2>
           <p className="text-[11px] text-faint">Đã deploy = website truy cập được · Chưa deploy nằm riêng bên dưới</p>
         </div>
-        <button onClick={() => setAdding(v => !v)} className={`${btn} px-2.5 py-1 text-ok`}>+ Thêm domain mới</button>
+        <button type="button" aria-expanded={adding} onClick={() => setAdding(v => !v)} className={`${btn} px-2.5 py-1 text-ok`}>+ Thêm domain mới</button>
       </div>
+
+      {/* Form ngay dưới nút bấm, không đẩy xuống cuối thẻ (danh sách có thể dài hàng chục dòng). */}
+      {adding && <AddForm groups={groups} onClose={() => setAdding(false)} />}
 
       <div className="mb-3.5">
         <div className="mb-2 flex items-center gap-1.5">
@@ -142,8 +145,6 @@ export function DomainManager({ domains, groups }: { domains: DomainItem[]; grou
           <div className="mt-2">{list(archived)}</div>
         </details>
       )}
-
-      {adding && <AddForm groups={groups} onClose={() => setAdding(false)} />}
     </section>
   )
 }

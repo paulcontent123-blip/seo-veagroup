@@ -60,7 +60,7 @@ export function MemberRow({ m, isSelf }: { m: Member; isSelf: boolean }) {
   return (
     <>
       <tr className="border-t border-line">
-        <td className="px-4 py-2">{m.email}{isSelf && <span className="ml-2 text-[11px] text-muted">(bạn)</span>}</td>
+        <td className="px-4">{m.email}{isSelf && <span className="ml-2 text-[11px] text-muted">(bạn)</span>}</td>
         <td className="px-2">
           <select value={m.role} disabled={pending} aria-label={`Vai trò của ${m.email}`}
             onChange={e => run(() => setRole(m.id, e.target.value))} className="rounded-md border border-line bg-bg2 px-2 py-1 text-xs">
@@ -82,7 +82,7 @@ export function MemberRow({ m, isSelf }: { m: Member; isSelf: boolean }) {
       </tr>
       {reset && (
         <tr className="bg-bg2/50">
-          <td colSpan={6} className="px-4 py-2">
+          <td colSpan={6} className="px-4">
               <form action={rAction} className="flex flex-wrap items-center gap-2">
                 <input type="hidden" name="userId" value={m.id} />
                 <input name="password" type="password" required autoComplete="new-password" placeholder="Mật khẩu mới (tối thiểu 10 ký tự)" className={`${field} w-72`} />

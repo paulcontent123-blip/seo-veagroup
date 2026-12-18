@@ -3,6 +3,8 @@ import { usePathname } from 'next/navigation'
 import { useTransition } from 'react'
 import { syncNow } from '@/app/(dashboard)/sync-action'
 import { withToast } from '@/components/toast'
+import { MobileNav } from '@/components/MobileNav'
+import type { NavProps } from '@/components/Sidebar'
 import { GROUPS } from '@/lib/catalog'
 
 const TITLES: [string, string][] = [
@@ -30,12 +32,13 @@ function ThemeToggle() {
   return <button type="button" onClick={toggle} className={`${btn} w-7 px-0 text-sm`} title="Đổi giao diện sáng/tối" aria-label="Đổi giao diện sáng/tối">☀</button>
 }
 
-export function Topbar({ canSync }: { canSync: boolean }) {
+export function Topbar({ canSync, nav }: { canSync: boolean; nav: NavProps }) {
   const path = usePathname()
   const [pending, start] = useTransition()
   return (
     <div className="no-print sticky top-0 z-30 flex h-[50px] items-center gap-3 border-b border-line bg-bg2 px-5">
-      <div className="truncate text-sm font-bold">{titleOf(path)}</div>
+      <MobileNav {...nav} />
+      <div className="min-w-0 truncate text-sm font-bold">{titleOf(path)}</div>
       <div className="ml-auto flex items-center gap-2">
         {canSync && (
           <button type="button" disabled={pending} className={btn} title="Đồng bộ dữ liệu và kiểm tra các website"

@@ -35,12 +35,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
   const urgent = alerts.filter(a => a.status !== 'resolved')
   const taskCount = TASKS_ENABLED && userId && repo.tasksSupported ? await repo.openTaskCount(userId) : 0
 
+  const nav = { domainCount: domains.length, urgentAlerts: urgent.map(a => ({ id: a.id, severity: a.severity })), taskCount, userLabel: user, isAdmin, canSignOut: authed }
+
   return (
     <div className="flex min-h-screen">
-      <Sidebar domainCount={domains.length} urgentAlerts={urgent.map(a => ({ id: a.id, severity: a.severity }))} taskCount={taskCount} userLabel={user} isAdmin={isAdmin} canSignOut={authed} />
+      <Sidebar {...nav} />
       <div className="min-w-0 flex-1">
         <Toaster />
-        <Topbar canSync={authed && isAdmin} />
+        <Topbar canSync={authed && isAdmin} nav={nav} />
         <SourceBanner kind={kind} />
         {syncIsStale(last) && (
           <p role="status" className="border-b border-warn/30 bg-warn/10 px-5 py-2 text-xs text-warn">

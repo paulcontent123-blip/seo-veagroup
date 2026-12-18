@@ -53,6 +53,25 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     }
   }
 
+  /** Đọc theo khoảng ngày: nếu đã có (đang chạy hoặc xong) một lần đọc bao trọn khoảng và phạm vi domain thì lọc từ đó, không hỏi DB lại. */
+  function ranged<R extends { hostname: string; date: string }>(
+    read: (from: string, to: string, hostname?: string) => Promise<R[]>,
+  ): (from: string, to: string, hostname?: string) => Promise<R[]> {
+    const entries: { hostname?: string; from: string; to: string; rows: Promise<R[]> }[] = []
+    return (from, to, hostname) => {
+      const hit = entries.find(e => (e.hostname === undefined || e.hostname === hostname) && e.from <= from && e.to >= to)
+      if (hit) {
+        return hit.from === from && hit.to === to && hit.hostname === hostname
+          ? hit.rows
+          : hit.rows.then(rows => rows.filter(r => r.date >= from && r.date <= to && (!hostname || r.hostname === hostname)))
+      }
+      const entry = { hostname, from, to, rows: read(from, to, hostname) }
+      entries.push(entry)
+      entry.rows.catch(() => { const i = entries.indexOf(entry); if (i >= 0) entries.splice(i, 1) })
+      return entry.rows
+    }
+  }
+
   const domainRows = once('domainRows', async () => {
     const { data, error } = await sb
       .from('domains')
@@ -213,11 +232,14 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     },
 
     async alerts(statuses: AlertStatus[] = ['open', 'acked']) {
-      const map = await idToHost()
-      const { data, error } = await sb.from('alerts').select(ALERT_COLS)
-        .in('status', statuses).in('domain_id', [...map.keys()]).order('created_at', { ascending: false }).limit(300)
+      // Truy vấn chạy cùng lúc với danh sách domain; join `domains` thay cho `in(domain_id, …)` để không phải đợi.
+      const [map, { data, error }] = await Promise.all([
+        idToHost(),
+        sb.from('alerts').select(`${ALERT_COLS}, domains!inner(status)`)
+          .in('status', statuses).eq('domains.status', 'active').order('created_at', { ascending: false }).limit(300),
+      ])
       if (error) throw new Error(error.message)
-      return ((data ?? []) as AlertDb[]).map(r => alertRow(r, map))
+      return onlyListed((data ?? []) as unknown as AlertDb[], map).map(r => alertRow(r, map))
     },
 
     async alertById(id) {
@@ -275,9 +297,9 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
   return {
     ...repo,
     sourceKind: once('sourceKind', repo.sourceKind),
-    gscDaily: once('gscDaily', repo.gscDaily),
+    gscDaily: ranged(repo.gscDaily),
     gscQueries: once('gscQueries', repo.gscQueries),
-    ga4Daily: once('ga4Daily', repo.ga4Daily),
+    ga4Daily: ranged(repo.ga4Daily),
     uptime: once('uptime', repo.uptime),
     uptimeBars: once('uptimeBars', repo.uptimeBars),
     recentUptime: once('recentUptime', repo.recentUptime),

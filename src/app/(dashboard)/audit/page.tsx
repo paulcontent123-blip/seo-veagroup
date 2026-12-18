@@ -163,28 +163,28 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
           <table className="w-full text-[13px]">
             <thead>
               <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
-                <th className="px-4 py-2 font-semibold">Website</th><th className="px-3 py-2 text-right font-semibold">Trang</th>
-                <th className="px-3 py-2 text-right font-semibold">High</th><th className="px-3 py-2 text-right font-semibold">Medium</th>
-                <th className="px-3 py-2 font-semibold">Lần quét</th>
-                {isAdmin && <th className="px-4 py-2" />}
+                <th className="px-4">Website</th><th className="px-3 text-right">Trang</th>
+                <th className="px-3 text-right">High</th><th className="px-3 text-right">Medium</th>
+                <th className="px-3">Lần quét</th>
+                {isAdmin && <th className="px-4" />}
               </tr>
             </thead>
             <tbody className="tabular">
               {rows.map(r => (
                 <tr key={r.site} className="border-b border-line/60 last:border-0">
-                  <td className="px-4 py-2">
+                  <td className="px-4">
                     <Link href={`/audit/${r.site}`} className="font-medium hover:text-accent">{r.name}</Link>
                     {r.site !== DEMO_SITE && <div className="text-[11px] text-muted">{r.site}</div>}
                   </td>
-                  <td className="px-3 py-2 text-right">{r.pages || '–'}</td>
-                  <td className="px-3 py-2 text-right font-semibold text-bad">{r.pages ? r.counts.high : '–'}</td>
-                  <td className="px-3 py-2 text-right text-warn">{r.pages ? r.counts.medium : '–'}</td>
-                  <td className="px-3 py-2 text-xs">
+                  <td className="px-3 text-right">{r.pages || '–'}</td>
+                  <td className="px-3 text-right font-semibold text-bad">{r.pages ? r.counts.high : '–'}</td>
+                  <td className="px-3 text-right text-warn">{r.pages ? r.counts.medium : '–'}</td>
+                  <td className="px-3 text-xs">
                     {!r.scan ? <span className="text-muted">chưa quét</span>
                       : r.scan.status === 'failed' ? <span className="text-bad" title={r.scan.error ?? ''}>lỗi: {r.scan.error?.replace('Không truy cập được trang chủ: ', 'không truy cập được, ').slice(0, 60)}</span>
                         : <span className="text-muted">{fmtDateTime(r.scan.startedAt)}</span>}
                   </td>
-                  {isAdmin && <td className="px-4 py-2"><div className="flex justify-end"><ScanButton site={r.site} /></div></td>}
+                  {isAdmin && <td className="px-4"><div className="flex justify-end"><ScanButton site={r.site} /></div></td>}
                 </tr>
               ))}
             </tbody>

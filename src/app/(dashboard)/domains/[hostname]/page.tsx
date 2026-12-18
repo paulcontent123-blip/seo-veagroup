@@ -111,7 +111,7 @@ export default async function DomainDetailPage({ params, searchParams }: { param
       <Link href="/domains" className="text-xs text-muted hover:text-fg">← Tất cả domain</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">{domain.displayName}</h1>
+          <h1 className="text-lg font-bold">{domain.displayName}</h1>
           <div className="mt-1 flex items-center gap-2 text-xs text-muted">
             <a href={`https://${hostname}`} target="_blank" rel="noopener noreferrer" className="hover:text-accent">{hostname} ↗</a>
             <span>·</span><span>{domain.groupName}</span><DeployBadge on={deployed} />
@@ -185,21 +185,21 @@ export default async function DomainDetailPage({ params, searchParams }: { param
               <table className="tabular w-full text-[13px]">
                 <thead>
                   <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
-                    <th className="px-4 py-2 font-semibold">Từ khóa</th>
-                    <th className="px-3 py-2 text-right font-semibold">Clicks</th>
-                    <th className="px-3 py-2 text-right font-semibold">Impr.</th>
-                    <th className="px-3 py-2 text-right font-semibold">CTR</th>
-                    <th className="px-4 py-2 text-right font-semibold">Vị trí</th>
+                    <th className="px-4">Từ khóa</th>
+                    <th className="px-3 text-right">Clicks</th>
+                    <th className="px-3 text-right">Impr.</th>
+                    <th className="px-3 text-right">CTR</th>
+                    <th className="px-4 text-right">Vị trí</th>
                   </tr>
                 </thead>
                 <tbody>
                   {topQueries.map(q => (
                     <tr key={q.query} className="border-b border-line/60 last:border-0">
-                      <td className="px-4 py-2">{q.query}</td>
-                      <td className="px-3 py-2 text-right">{fmtNum(q.clicks)}</td>
-                      <td className="px-3 py-2 text-right">{fmtNum(q.impressions)}</td>
-                      <td className="px-3 py-2 text-right">{fmtPct(q.ctr)}</td>
-                      <td className="px-4 py-2 text-right">{fmtPos(q.position)}</td>
+                      <td className="px-4">{q.query}</td>
+                      <td className="px-3 text-right">{fmtNum(q.clicks)}</td>
+                      <td className="px-3 text-right">{fmtNum(q.impressions)}</td>
+                      <td className="px-3 text-right">{fmtPct(q.ctr)}</td>
+                      <td className="px-4 text-right">{fmtPos(q.position)}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -239,9 +239,9 @@ export default async function DomainDetailPage({ params, searchParams }: { param
               <tbody>
                 {[...uptime].reverse().map((u, i) => (
                   <tr key={i} className="border-b border-line/60 last:border-0">
-                    <td className="px-4 py-1.5 text-xs text-muted">{fmtDateTime(u.checkedAt)}</td>
+                    <td className="px-4 text-xs text-muted">{fmtDateTime(u.checkedAt)}</td>
                     <td className={`px-3 py-1.5 font-semibold ${u.ok ? 'text-ok' : 'text-bad'}`}>{u.ok ? 'Sống' : 'Lỗi'}{u.statusCode ? ` · ${u.statusCode}` : ''}</td>
-                    <td className="px-4 py-1.5 text-right text-xs text-muted">{u.responseMs != null ? `${fmtNum(u.responseMs)} ms` : '–'}</td>
+                    <td className="px-4 text-right text-xs text-muted">{u.responseMs != null ? `${fmtNum(u.responseMs)} ms` : '–'}</td>
                   </tr>
                 ))}
               </tbody>

@@ -28,7 +28,7 @@ export function CoverageTable({ rows }: { rows: NonNullable<CheckResult['coverag
         <table className="w-full min-w-[480px] text-left">
           <thead>
             <tr className="border-b border-line text-[10px] uppercase tracking-wide text-muted">
-              <th className="py-1 pr-3">Domain</th><th className="py-1 pr-3">Search Console</th><th className="py-1">GA4</th>
+              <th className="pr-3">Domain</th><th className="pr-3">Search Console</th><th>GA4</th>
             </tr>
           </thead>
           <tbody>
@@ -36,7 +36,7 @@ export function CoverageTable({ rows }: { rows: NonNullable<CheckResult['coverag
               const gsc = gscText(r.gsc), ga4 = ga4Text(r.ga4)
               return (
                 <tr key={r.hostname} className="border-b border-line/60 align-top last:border-0">
-                  <td className="py-1.5 pr-3"><div className="font-semibold">{r.hostname}</div><div className="text-[10px] text-faint">{r.group}</div></td>
+                  <td className="pr-3"><div className="font-semibold">{r.hostname}</div><div className="text-[10px] text-faint">{r.group}</div></td>
                   <td className={`py-1.5 pr-3 ${gsc.cls}`}>{gsc.text}</td>
                   <td className={`break-words py-1.5 ${ga4.cls}`}>{ga4.text}</td>
                 </tr>

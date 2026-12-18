@@ -22,9 +22,9 @@ function Row({ label, a, b, pct, invert }: { label: string; a: string; b: string
   const good = pct === null || Math.abs(pct) < 0.05 ? null : invert ? pct < 0 : pct > 0
   return (
     <tr className="border-t border-line/60">
-      <td className="py-1.5 pr-2 text-muted">{label}</td>
-      <td className="tabular py-1.5 text-right">{a}</td>
-      <td className="tabular py-1.5 text-right">{b}</td>
+      <td className="pr-2 text-muted">{label}</td>
+      <td className="tabular text-right">{a}</td>
+      <td className="tabular text-right">{b}</td>
       <td className={`tabular py-1.5 pl-2 text-right ${good === null ? 'text-muted' : good ? 'text-ok' : 'text-bad'}`}>
         {pct === null ? '–' : `${pct > 0 ? '+' : ''}${pct.toFixed(1).replace('.', ',')}%`}
       </td>
@@ -36,17 +36,17 @@ function MetricsTable({ m }: { m: Metrics }) {
   return (
     <table className="mt-2 w-full text-xs">
       <thead><tr className="text-left text-[10px] uppercase tracking-wide text-muted">
-        <th className="font-semibold">Chỉ số</th><th className="text-right font-semibold">Trước</th>
-        <th className="text-right font-semibold">Sau</th><th className="text-right font-semibold">Đổi</th>
+        <th>Chỉ số</th><th className="text-right">Trước</th>
+        <th className="text-right">Sau</th><th className="text-right">Đổi</th>
       </tr></thead>
       <tbody>
         <Row label="Clicks" a={fmtNum(m.before.clicks)} b={fmtNum(m.after.clicks)} pct={m.clicksPct} />
         <Row label="Impressions" a={fmtNum(m.before.impressions)} b={fmtNum(m.after.impressions)} pct={m.impressionsPct} />
         <Row label="CTR" a={fmtPct(m.before.ctr)} b={fmtPct(m.after.ctr)} pct={m.ctrPct} />
         <tr className="border-t border-line/60">
-          <td className="py-1.5 pr-2 text-muted">Vị trí TB</td>
-          <td className="tabular py-1.5 text-right">{fmtPos(m.before.position)}</td>
-          <td className="tabular py-1.5 text-right">{fmtPos(m.after.position)}</td>
+          <td className="pr-2 text-muted">Vị trí TB</td>
+          <td className="tabular text-right">{fmtPos(m.before.position)}</td>
+          <td className="tabular text-right">{fmtPos(m.after.position)}</td>
           <td className={`tabular py-1.5 pl-2 text-right ${Math.abs(m.positionDelta) < 0.05 ? 'text-muted' : m.positionDelta < 0 ? 'text-ok' : 'text-bad'}`}>
             {m.positionDelta > 0 ? '+' : ''}{m.positionDelta.toFixed(1).replace('.', ',')} bậc
           </td>

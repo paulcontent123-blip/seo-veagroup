@@ -8,7 +8,7 @@ export function Panel({ title, sub, action, children }: { title?: string; sub?: 
       {(title || action) && (
         <header className="flex items-center justify-between gap-3 border-b border-line px-4 py-3">
           <div>
-            <h2 className="text-sm font-semibold">{title}</h2>
+            <h2>{title}</h2>
             {sub && <p className="text-xs text-muted">{sub}</p>}
           </div>
           {action}
@@ -102,7 +102,7 @@ export function InsightPanel({ title, insight }: { title: string; insight: impor
   return (
     <section className="rounded-xl border border-accent/25 bg-gradient-to-br from-accent/10 to-transparent">
       <header className="flex items-center justify-between gap-3 px-4 pt-4">
-        <h2 className="text-sm font-semibold">Nhận xét tự động — {title}</h2>
+        <h2>Nhận xét tự động — {title}</h2>
         <Link href="/audit?tab=rules#nhan-xet" className="rounded bg-line px-2 py-0.5 text-[10px] text-muted hover:text-accent" title="Xem các quy tắc sinh ra nhận xét này">Theo quy tắc ⓘ</Link>
       </header>
       <div className="space-y-1 px-4 pb-2 pt-2 text-sm">

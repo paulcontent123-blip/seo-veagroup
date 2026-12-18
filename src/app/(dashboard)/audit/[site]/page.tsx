@@ -59,7 +59,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       <Link href="/audit?kind=seo" className="text-xs text-muted hover:text-fg">← Audit</Link>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold">{name}</h1>
+          <h1 className="text-lg font-bold">{name}</h1>
           <p className="text-xs text-muted">
             {scan ? `Quét lúc ${fmtDateTime(scan.startedAt)} · ${pages.length} trang` : 'Chưa quét lần nào'}
             {isDemo && <> · <a href="/demo-site" target="_blank" rel="noopener noreferrer" className="text-accent">Mở site mẫu ↗</a></>}

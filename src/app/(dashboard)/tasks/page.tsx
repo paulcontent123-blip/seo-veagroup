@@ -72,7 +72,7 @@ export default async function TasksPage({ searchParams }: { searchParams: SP }) 
     drawer = (
       <>
         <div className="flex items-center gap-2"><TaskStatusBadge s={selected.status} /><span className="text-xs text-muted">{selected.displayName}</span></div>
-        <h2 className="mt-2 text-base font-bold">{selected.title}</h2>
+        <h2 className="mt-2">{selected.title}</h2>
         {selected.description && <p className="mt-2 whitespace-pre-wrap text-sm text-muted">{selected.description}</p>}
         <p className="mt-3 text-xs text-muted">
           Nguồn: {selected.source === 'alert' ? 'cảnh báo' : selected.source === 'seo_action' ? 'gợi ý SEO' : 'tạo tay'}
@@ -120,7 +120,7 @@ Cách sửa: ${HOW_TO[code]}` : ''}`,
     }
     drawer = (
       <>
-        <h2 className="mb-3 text-base font-bold">Tạo việc mới</h2>
+        <h2 className="mb-3">Tạo việc mới</h2>
         <CreateTaskForm
           key={`${defaults.alertId}|${defaults.actionKey}|${defaults.hostname}`}
           domains={domains.map(d => ({ hostname: d.hostname, name: d.displayName }))} members={memberOpts} defaults={defaults} />
@@ -156,20 +156,20 @@ Cách sửa: ${HOW_TO[code]}` : ''}`,
             <table className="w-full text-[13px]">
               <thead>
                 <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
-                  <th className="px-4 py-2 font-semibold">Việc</th><th className="px-3 py-2 font-semibold">Domain</th>
-                  <th className="px-3 py-2 font-semibold">Người nhận</th><th className="px-3 py-2 font-semibold">Hạn</th>
-                  <th className="px-3 py-2 font-semibold">Trạng thái</th><th className="px-4 py-2 font-semibold">Kết quả đo</th>
+                  <th className="px-4">Việc</th><th className="px-3">Domain</th>
+                  <th className="px-3">Người nhận</th><th className="px-3">Hạn</th>
+                  <th className="px-3">Trạng thái</th><th className="px-4">Kết quả đo</th>
                 </tr>
               </thead>
               <tbody>
                 {rows.map(t => (
                   <tr key={t.id} className={`border-b border-line/60 last:border-0 ${selected?.id === t.id ? 'bg-accent/5' : ''}`}>
-                    <td className="max-w-xs px-4 py-2"><Link href={`${href({})}${href({}).includes('?') ? '&' : '?'}task=${t.id}`} className="font-medium hover:text-accent">{t.title}</Link></td>
-                    <td className="px-3 py-2"><Link href={`/domains/${t.hostname}`} className="text-muted hover:text-accent">{t.hostname}</Link></td>
-                    <td className="px-3 py-2 text-muted">{t.assigneeEmail ?? 'Chưa giao'}</td>
-                    <td className="px-3 py-2"><DueLabel status={t.status} dueDate={t.dueDate} today={today} /></td>
-                    <td className="px-3 py-2"><TaskStatusBadge s={t.status} /></td>
-                    <td className="px-4 py-2 text-xs">{t.status === 'done' ? chip(measurements.get(t.id)) : <span className="text-muted">–</span>}</td>
+                    <td className="max-w-xs px-4"><Link href={`${href({})}${href({}).includes('?') ? '&' : '?'}task=${t.id}`} className="font-medium hover:text-accent">{t.title}</Link></td>
+                    <td className="px-3"><Link href={`/domains/${t.hostname}`} className="text-muted hover:text-accent">{t.hostname}</Link></td>
+                    <td className="px-3 text-muted">{t.assigneeEmail ?? 'Chưa giao'}</td>
+                    <td className="px-3"><DueLabel status={t.status} dueDate={t.dueDate} today={today} /></td>
+                    <td className="px-3"><TaskStatusBadge s={t.status} /></td>
+                    <td className="px-4 text-xs">{t.status === 'done' ? chip(measurements.get(t.id)) : <span className="text-muted">–</span>}</td>
                   </tr>
                 ))}
               </tbody>

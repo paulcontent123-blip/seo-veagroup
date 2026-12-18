@@ -34,12 +34,24 @@ function UserChip({ label, role }: { label: string; role: string }) {
   )
 }
 
-export function Sidebar({ domainCount, urgentAlerts, taskCount, userLabel, isAdmin, canSignOut }: { domainCount: number; urgentAlerts: BadgeAlert[]; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }) {
+export interface NavProps { domainCount: number; urgentAlerts: BadgeAlert[]; taskCount: number; userLabel: string; isAdmin: boolean; canSignOut: boolean }
+
+/** Thanh bên cho màn hình từ md trở lên. Màn hình nhỏ dùng MobileNav, cùng NavBody nên hai bên luôn giống nhau. */
+export function Sidebar(props: NavProps) {
+  return (
+    <nav aria-label="Menu chính" className="sticky top-0 hidden h-screen w-[230px] shrink-0 flex-col overflow-y-auto border-r border-line bg-bg2 md:flex">
+      <NavBody {...props} />
+    </nav>
+  )
+}
+
+/** Nội dung menu: logo, các mục, chân người dùng. Dùng chung cho Sidebar và MobileNav. */
+export function NavBody({ domainCount, urgentAlerts, taskCount, userLabel, isAdmin, canSignOut }: NavProps) {
   const path = usePathname()
   const active = (href: string) => (href === '/' ? path === '/' : path === href || path.startsWith(href + '/'))
 
   return (
-    <nav className="sticky top-0 hidden h-screen w-[230px] shrink-0 flex-col overflow-y-auto border-r border-line bg-bg2 md:flex">
+    <>
       <div className="flex items-center gap-3 px-4 py-4">
         <div className="grid h-8 w-8 place-items-center rounded-lg bg-accent font-bold text-white">V</div>
         <div>
@@ -90,6 +102,6 @@ export function Sidebar({ domainCount, urgentAlerts, taskCount, userLabel, isAdm
           <div className="px-[9px] py-[7px] text-[11px] text-faint">{userLabel}</div>
         )}
       </div>
-    </nav>
+    </>
   )
 }

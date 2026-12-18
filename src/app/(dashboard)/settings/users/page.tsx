@@ -30,7 +30,7 @@ export default async function UsersPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="text-left text-[11px] uppercase tracking-wide text-muted">
-              <tr><th className="px-4 py-2">Email</th><th className="px-2">Vai trò</th><th className="px-2">Trạng thái</th><th className="px-2">Đăng nhập gần nhất</th><th className="px-2">Mật khẩu</th><th className="px-4" /></tr>
+              <tr><th className="px-4">Email</th><th className="px-2">Vai trò</th><th className="px-2">Trạng thái</th><th className="px-2">Đăng nhập gần nhất</th><th className="px-2">Mật khẩu</th><th className="px-4" /></tr>
             </thead>
             <tbody>
               {members.map(m => (

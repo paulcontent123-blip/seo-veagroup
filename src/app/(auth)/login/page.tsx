@@ -18,7 +18,7 @@ function LoginForm() {
           <div className="text-xs text-muted">Growth Dashboard</div>
         </div>
       </div>
-      <h1 className="text-xl font-bold">Đăng nhập</h1>
+      <h1 className="text-lg font-bold">Đăng nhập</h1>
       <p className="mb-5 mt-1 text-sm text-muted">Tài khoản do quản trị viên cấp. Chưa có tài khoản? Hãy liên hệ quản trị viên.</p>
       {error && <p role="alert" className="mb-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-400">{error}</p>}
       <form action={action} className="space-y-3">

@@ -50,7 +50,7 @@ export function DomainTable({ rows, grouped = false, issues }: {
             <Fragment key={r.domain.hostname}>
             {grouped && (i === 0 || connectionOf(list[i - 1]) !== connectionOf(r)) && (
               <tr className="border-b border-line bg-line/40">
-                <th colSpan={issues ? 11 : 9} scope="colgroup" className="px-4 py-2 text-left text-[11px] font-bold uppercase tracking-wide text-muted">
+                <th colSpan={issues ? 11 : 9} scope="colgroup" className="px-4 text-left text-[11px] font-bold uppercase tracking-wide text-muted">
                   {LABEL[connectionOf(r)]} ({list.filter(x => connectionOf(x) === connectionOf(r)).length})
                 </th>
               </tr>

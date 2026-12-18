@@ -7,7 +7,7 @@ export default function PasswordPage() {
   const input = 'w-full rounded-lg border border-line bg-bg2 px-3 py-2 text-sm outline-none focus:border-accent'
   return (
     <div className="w-full max-w-sm rounded-xl border border-line bg-card p-8">
-      <h1 className="text-xl font-bold">Đổi mật khẩu</h1>
+      <h1 className="text-lg font-bold">Đổi mật khẩu</h1>
       <p className="mb-5 mt-1 text-sm text-muted">Tối thiểu 10 ký tự, không trùng email, không dùng mật khẩu phổ biến.</p>
       {state?.error && <p role="alert" className="mb-4 rounded-lg bg-red-500/10 p-3 text-sm text-red-400">{state.error}</p>}
       <form action={action} className="space-y-3">

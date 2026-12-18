@@ -25,7 +25,7 @@ export default async function GroupPage({ params, searchParams }: { params: Prom
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-xl font-bold">{group.name} <span className="text-sm font-normal text-muted">({rows.length} domain)</span></h1>
+        <h1 className="text-lg font-bold">{group.name} <span className="text-sm font-normal text-muted">({rows.length} domain)</span></h1>
         <PeriodPicker base={`/groups/${slug}`} range={period.range} from={period.from} to={period.to} />
       </div>
       <Panel><DomainTable rows={rows} grouped issues={issues} /></Panel>
