@@ -1,5 +1,6 @@
 import 'server-only'
 import { cache } from 'react'
+import { timed } from '../perf'
 import { createClient } from '../supabase/server'
 import type { Role, Status } from './rules'
 
@@ -14,9 +15,9 @@ export interface SessionProfile {
 /** Phiên hiện tại kèm hồ sơ (đọc bằng phiên của chính người dùng, RLS cho phép đọc dòng của mình). Mỗi lần mở trang chỉ hỏi một lần. */
 export const getSessionProfile = cache(async (): Promise<SessionProfile | null> => {
   const sb = await createClient()
-  const { data: { user } } = await sb.auth.getUser() // xác thực với server Supabase
+  const { data: { user } } = await timed('session.getUser', () => sb.auth.getUser()) // xác thực với server Supabase
   if (!user) return null
-  const { data } = await sb.from('profiles').select('role, status, must_change_password').eq('id', user.id).maybeSingle()
+  const { data } = await timed('session.profiles', async () => sb.from('profiles').select('role, status, must_change_password').eq('id', user.id).maybeSingle())
   if (!data) return null
   return {
     userId: user.id,

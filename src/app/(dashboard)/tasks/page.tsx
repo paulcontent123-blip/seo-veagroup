@@ -14,6 +14,7 @@ import { VERDICT_LABEL, type Measurement } from '@/lib/tasks/measure'
 import { canTransition, isActive, TASK_STATUSES } from '@/lib/tasks/status'
 import { getSessionProfile } from '@/lib/users/session'
 import { CreateTaskForm, EditTaskForm } from './TaskForms'
+import { perfPage } from '@/lib/perf'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? ''
@@ -27,7 +28,7 @@ function chip(m: Measurement | undefined) {
   return <span className="text-muted">Đang đo</span>
 }
 
-export default async function TasksPage({ searchParams }: { searchParams: SP }) {
+async function TasksPage({ searchParams }: { searchParams: SP }) {
   if (!TASKS_ENABLED) notFound()
   const sp = await searchParams
   const repo = await getRepo()
@@ -189,3 +190,5 @@ Cách sửa: ${HOW_TO[code]}` : ''}`,
     </>
   )
 }
+
+export default perfPage('tasks', TasksPage)

@@ -7,6 +7,7 @@ import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { STALE_SYNC_HOURS, syncIsStale } from '@/lib/views'
 import { redirect } from 'next/navigation'
+import { logInstanceAge, perfPage } from '@/lib/perf'
 import { supabaseConfigured } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { sessionRedirect } from '@/lib/users/redirect'
@@ -14,7 +15,8 @@ import { sessionRedirect } from '@/lib/users/redirect'
 export const dynamic = 'force-dynamic'
 export const maxDuration = 60   // nút Sync chạy đồng bộ + kiểm tra uptime
 
-export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
+async function DashboardLayout({ children }: { children: React.ReactNode }) {
+  logInstanceAge()
   const repo = await getRepo()
   // Phiên và các truy vấn repo chạy cùng lúc; việc chuyển hướng quyết định sau khi có phiên.
   const configured = supabaseConfigured()
@@ -69,3 +71,5 @@ export default async function DashboardLayout({ children }: { children: React.Re
     </div>
   )
 }
+
+export default perfPage('layout', DashboardLayout)

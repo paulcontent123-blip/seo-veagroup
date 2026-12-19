@@ -7,6 +7,7 @@ import { getSessionProfile } from '@/lib/users/session'
 import type { AlertRow, AlertStatus, Severity } from '@/lib/types'
 import { AlertActions } from './AlertActions'
 import { fmtDateTime } from '@/lib/format'
+import { perfPage } from '@/lib/perf'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const SEV_FILTERS: [string, string][] = [['', 'Tất cả'], ['critical', '🔴 Critical'], ['high', '🟠 High'], ['medium', '🟡 Medium']]
@@ -21,7 +22,7 @@ function Meta({ a }: { a: AlertRow }) {
   return <span>Phát hiện {when(a.createdAt)}{a.status === 'acked' && a.ackedAt ? ` · đã xác nhận ${when(a.ackedAt)}` : ''}</span>
 }
 
-export default async function AlertsPage({ searchParams }: { searchParams: SP }) {
+async function AlertsPage({ searchParams }: { searchParams: SP }) {
   // Không bật xử lý cảnh báo: chỉ liệt kê cảnh báo cần giải quyết, cùng dòng với trang Audit.
   if (!TASKS_ENABLED) return <OpenAlerts />
   const sp = await searchParams
@@ -94,3 +95,5 @@ export default async function AlertsPage({ searchParams }: { searchParams: SP })
     </>
   )
 }
+
+export default perfPage('alerts', AlertsPage)

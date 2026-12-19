@@ -1,4 +1,5 @@
 // Repo đọc từ Supabase Postgres bằng phiên người dùng (RLS có hiệu lực).
+import { instrument } from '../perf'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { addDays, iso, lastDataDate } from '../dates'
 import { missingFunction } from '../jobs/uptime-read'
@@ -334,7 +335,7 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     },
   }
 
-  return {
+  return instrument({
     ...repo,
     sourceKind: once('sourceKind', repo.sourceKind),
     gscDaily: ranged(repo.gscDaily),
@@ -346,5 +347,5 @@ export function createSupabaseRepo(sb: SupabaseClient, now = new Date()): Repo {
     recentUptime: once('recentUptime', repo.recentUptime),
     alerts: once('alerts', repo.alerts),
     lastSync: once('lastSync', repo.lastSync),
-  }
+  }, 'repo')
 }

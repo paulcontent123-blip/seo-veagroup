@@ -14,6 +14,7 @@ import { getSessionProfile } from '@/lib/users/session'
 import { loadDomainRows, type DomainRow } from '@/lib/views'
 import { CheckNowButton, DomainSelect, RefreshButton } from './controls'
 import { KeywordResearch } from './KeywordResearch'
+import { perfPage } from '@/lib/perf'
 
 export const maxDuration = 60
 
@@ -57,7 +58,7 @@ function channelStatus(r: DomainRow) {
   return p <= 10 ? '🟢 Phát triển tốt' : p <= 20 ? '🟡 Cần tối ưu' : '🔴 Cần cải thiện'
 }
 
-export default async function KeywordsPage({ searchParams }: { searchParams: SP }) {
+async function KeywordsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams
   const repo = await getRepo()
   const end = repo.dataEnd()
@@ -194,3 +195,5 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
     </>
   )
 }
+
+export default perfPage('keywords', KeywordsPage)

@@ -16,6 +16,7 @@ import { ScanButton } from './forms'
 import { RulesTab } from './RulesTab'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 import { fmtDateTime } from '@/lib/format'
+import { perfPage } from '@/lib/perf'
 
 export const maxDuration = 60
 
@@ -45,7 +46,7 @@ function Segments({ items }: { items: { href: string; on: boolean; label: string
   )
 }
 
-export default async function AuditPage({ searchParams }: { searchParams: SP }) {
+async function AuditPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams
   const tab = one(sp.tab) === 'rules' ? 'rules' : 'results'
   const repo = await getRepo()
@@ -195,3 +196,5 @@ export default async function AuditPage({ searchParams }: { searchParams: SP }) 
     </>
   )
 }
+
+export default perfPage('audit', AuditPage)

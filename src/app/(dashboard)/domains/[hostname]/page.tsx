@@ -22,10 +22,11 @@ import { loadAudit } from '@/lib/seo/store'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { isDeployed } from '@/lib/rules/deployed'
+import { perfPage } from '@/lib/perf'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 
-export default async function DomainDetailPage({ params, searchParams }: { params: Promise<{ hostname: string }>; searchParams: SP }) {
+async function DomainDetailPage({ params, searchParams }: { params: Promise<{ hostname: string }>; searchParams: SP }) {
   const { hostname: raw } = await params
   const hostname = decodeURIComponent(raw)
   const repo = await getRepo()
@@ -276,3 +277,5 @@ export default async function DomainDetailPage({ params, searchParams }: { param
     </>
   )
 }
+
+export default perfPage('domain-detail', DomainDetailPage)

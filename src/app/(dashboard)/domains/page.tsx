@@ -6,10 +6,11 @@ import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
 import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { loadDomainRows } from '@/lib/views'
+import { perfPage } from '@/lib/perf'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 
-export default async function DomainsPage({ searchParams }: { searchParams: SP }) {
+async function DomainsPage({ searchParams }: { searchParams: SP }) {
   const sp = await searchParams
   const repo = await getRepo()
   const period = parsePeriod(sp, repo.dataEnd())
@@ -48,3 +49,5 @@ export default async function DomainsPage({ searchParams }: { searchParams: SP }
     </>
   )
 }
+
+export default perfPage('domains', DomainsPage)

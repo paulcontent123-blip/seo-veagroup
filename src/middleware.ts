@@ -1,5 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
+import { timed } from './lib/perf'
 
 const PUBLIC = ['/login']
 
@@ -40,8 +41,8 @@ export async function middleware(request: NextRequest) {
   // Phiên bị thu hồi vẫn bị chặn vì layout và mọi thao tác ghi dùng getUser().
   // Trang đăng nhập phải hỏi máy chủ, nếu không phiên đã thu hồi sẽ bị đá qua lại giữa "/" và "/login".
   const user = isPublic
-    ? (await supabase.auth.getUser()).data.user
-    : (await supabase.auth.getClaims()).data?.claims
+    ? (await timed('middleware.getUser', () => supabase.auth.getUser())).data.user
+    : (await timed('middleware.getClaims', () => supabase.auth.getClaims())).data?.claims
 
   if (!user && !isPublic) {
     const to = request.nextUrl.clone()

@@ -10,10 +10,11 @@ import { fmtNum, fmtPct, fmtPos } from '@/lib/format'
 import { parsePeriod } from '@/lib/period'
 import { getRepo } from '@/lib/repo'
 import { loadDomainRows } from '@/lib/views'
+import { perfPage } from '@/lib/perf'
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 
-export default async function OverviewPage({ searchParams }: { searchParams: SP }) {
+async function OverviewPage({ searchParams }: { searchParams: SP }) {
   const repo = await getRepo()
   const period = parsePeriod(await searchParams, repo.dataEnd())
   // Biểu đồ 6 tháng gần nhất: từ ngày 1 của tháng cách đây 5 tháng
@@ -100,3 +101,5 @@ export default async function OverviewPage({ searchParams }: { searchParams: SP 
     </>
   )
 }
+
+export default perfPage('overview', OverviewPage)
