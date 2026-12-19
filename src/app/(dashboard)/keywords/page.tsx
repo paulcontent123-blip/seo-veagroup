@@ -5,11 +5,15 @@ import { TASKS_ENABLED } from '@/lib/features'
 import { fmtNum } from '@/lib/format'
 import { barsFromHours, FAST_MS, MIN_IMPRESSIONS, rankMoves, SLOW_MS, speedOf, splitByPage, type RankRow, type Speed } from '@/lib/keywords/view'
 import { parsePeriod } from '@/lib/period'
+import { NO_RESEARCH, researchOverview } from '@/lib/kwp/store'
 import { getRepo } from '@/lib/repo'
+import { createAdminClient } from '@/lib/supabase/admin'
+import { supabaseConfigured } from '@/lib/supabase/server'
 import { buildSeoActions, type SeoActionKey } from '@/lib/rules/seo-actions'
 import { getSessionProfile } from '@/lib/users/session'
 import { loadDomainRows, type DomainRow } from '@/lib/views'
 import { CheckNowButton, DomainSelect, RefreshButton } from './controls'
+import { KeywordResearch } from './KeywordResearch'
 
 export const maxDuration = 60
 
@@ -61,12 +65,13 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
   const wanted = one(sp.domain) || undefined
   const ranksP = repo.keywordRanks(end, wanted)
   ranksP.catch(() => {})   // nếu nhánh đọc lại bên dưới được dùng thì lỗi vẫn ném ở chỗ await
-  const [me, rows, barsOf, lastOf, lastOk] = await Promise.all([
+  const [me, rows, barsOf, lastOf, lastOk, research] = await Promise.all([
     repo.tasksSupported ? getSessionProfile() : null,
     loadDomainRows(repo, parsePeriod({}, end)),
     repo.uptimeBars(),
     repo.lastChecks(30),
     repo.lastChecks(30, true),
+    supabaseConfigured() ? researchOverview(createAdminClient()) : NO_RESEARCH,
   ])
   const isAdmin = me?.role === 'admin' && me.status === 'active'
   const canCreate = TASKS_ENABLED && isAdmin
@@ -183,15 +188,8 @@ export default async function KeywordsPage({ searchParams }: { searchParams: SP 
       </Panel>
 
       <Panel title="🔍 Keyword Research (keywordplanner.vn)" sub="Volume · CPC · Độ khó · Gợi ý từ khóa tiếng Việt"
-        action={<span className="rounded-lg bg-bg px-2 py-0.5 text-[10px] text-faint">Chưa làm</span>}>
-        <div className="p-4">
-          <div className="mb-2 flex flex-wrap gap-2">
-            <input disabled aria-label="Từ khóa" placeholder="Nhập từ khóa hoặc danh sách từ khóa" className="min-w-[200px] flex-1 cursor-not-allowed rounded-lg border border-line bg-bg px-3 py-2 text-[13px]" />
-            <select disabled aria-label="Kiểu tra cứu" className="cursor-not-allowed rounded-lg border border-line bg-bg px-2.5 py-2 text-xs text-faint"><option>💡 Keyword Ideas</option></select>
-            <button type="button" disabled className="cursor-not-allowed rounded-lg border border-line px-4 py-2 text-xs font-semibold text-faint">Tìm kiếm →</button>
-          </div>
-          <p className="text-xs text-faint">Chức năng này chưa làm: cần gói KeywordPlanner có API.</p>
-        </div>
+        action={<span className="rounded-lg bg-bg px-2 py-0.5 text-[10px] text-faint">{research.connected ? 'Đã kết nối' : 'Chưa kết nối'}</span>}>
+        <KeywordResearch connected={research.connected} isAdmin={isAdmin} dailyLimit={research.dailyLimit} usedToday={research.usedToday} runs={research.runs} />
       </Panel>
     </>
   )

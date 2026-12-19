@@ -11,15 +11,15 @@ import { DomainManager, type DomainItem } from './domains/components'
 import { AlertEmailForm, ThresholdForm } from './forms'
 import { Ga4Mapping } from './ga4/components'
 import { GoogleConnect } from './google/components'
+import { KwpConnect } from './kwp/components'
+import { creditsToday, getDailyLimit, loadKwpKey } from '@/lib/kwp/store'
 import { loadMode, loadServiceAccount } from '@/lib/google/store'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 
 const input = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-muted'
-const fieldLabel = 'mb-1 block text-[11px] font-bold uppercase tracking-wide text-muted'
 const exportMain = 'rounded-md bg-[#6366f1] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90'
 const exportPlain = 'rounded-md border border-line bg-bg2 px-3.5 py-1.5 text-xs font-semibold text-muted hover:border-accent hover:text-accent'
-const off = 'cursor-not-allowed rounded-md border border-line bg-bg px-4 py-[7px] text-xs font-semibold text-faint'
 
 const Badge = ({ children }: { children: React.ReactNode }) => <span className="rounded-lg bg-bg px-2 py-0.5 text-[10px] text-faint">{children}</span>
 
@@ -49,11 +49,12 @@ export default async function SettingsPage() {
   const mapping: Record<string, string[]> = {}
   let googleEmail: string | null = null
   let live = false
+  let kwp = { connected: false, dailyLimit: 0, usedToday: 0 }
   const repo = await getRepo()
   const listed = repo.listDomains()
   if (isAdmin) {
     const sb = await createClient()
-    const [g, d, r, rows, emailSetting, keyEmail, mode, links] = await Promise.all([
+    const [g, d, r, rows, emailSetting, keyEmail, mode, links, kwpState] = await Promise.all([
       sb.from('domain_groups').select('id, name').order('sort_order'),
       sb.from('domains').select('id, hostname, display_name, group_id, gsc_site_url, deployed_override, status').order('hostname'),
       sb.from('alert_rules').select('type, params, enabled'),
@@ -63,6 +64,8 @@ export default async function SettingsPage() {
       loadServiceAccount(createAdminClient()).then(a => a?.client_email ?? null).catch(() => null),
       loadMode(sb),
       sb.from('ga4_property_domains').select('ga4_properties(property_id), domains(hostname)'),
+      // Chỉ biết đã có key hay chưa; key không rời máy chủ. Chưa áp migration thì coi như chưa kết nối.
+      Promise.all([loadKwpKey(createAdminClient()).then(k => k !== null).catch(() => false), getDailyLimit(createAdminClient()), creditsToday(createAdminClient()).catch(() => 0)]),
     ])
     if (g.error || d.error || links.error) throw new Error((g.error ?? d.error ?? links.error)!.message)
     groups = (g.data ?? []) as { id: string; name: string }[]
@@ -70,6 +73,7 @@ export default async function SettingsPage() {
     email = emailSetting
     googleEmail = keyEmail
     live = mode === 'live'
+    kwp = { connected: kwpState[0], dailyLimit: kwpState[1], usedToday: kwpState[2] }
     for (const l of links.data ?? []) {
       const pid = (l.ga4_properties as unknown as { property_id: string } | null)?.property_id
       const host = (l.domains as unknown as { hostname: string } | null)?.hostname
@@ -109,10 +113,10 @@ export default async function SettingsPage() {
         ) : <p className="text-xs text-muted">Chỉ quản trị viên được cấu hình kết nối.</p>}
       </Card>
 
-      <Card title="Keyword Planner API" sub="Research từ khóa: volume, CPC, độ khó" badge={<Badge>Chưa làm</Badge>}>
-        <label className={fieldLabel}>API Key</label>
-        <input disabled placeholder="kwp_live_..." className={`${input} mb-2.5 cursor-not-allowed`} />
-        <button type="button" disabled className={off}>Lưu API Key →</button>
+      <Card title="Keyword Planner API" sub="Research từ khóa: volume, CPC, độ khó (keywordplanner.vn)" badge={<Badge>{kwp.connected ? 'Đã kết nối' : 'Chưa kết nối'}</Badge>}>
+        {isAdmin
+          ? <KwpConnect connected={kwp.connected} dailyLimit={kwp.dailyLimit} usedToday={kwp.usedToday} />
+          : <p className="text-xs text-muted">Chỉ quản trị viên được cấu hình kết nối.</p>}
       </Card>
 
       <Card title="Ngưỡng cảnh báo" sub={isAdmin ? 'Áp dụng từ lần Sync kế tiếp' : 'Chỉ quản trị viên được sửa'}>
