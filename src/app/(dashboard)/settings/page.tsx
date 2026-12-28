@@ -8,6 +8,7 @@ import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { loadDomainRows } from '@/lib/views'
 import { DomainManager, type DomainItem } from './domains/components'
+import { AlertTypeToggles } from './AlertTypeToggles'
 import { AlertEmailForm, ThresholdForm } from './forms'
 import { Ga4Mapping } from './ga4/components'
 import { GoogleConnect } from './google/components'
@@ -16,6 +17,7 @@ import { creditsToday, getDailyLimit, loadKwpKey } from '@/lib/kwp/store'
 import { loadMode, loadServiceAccount } from '@/lib/google/store'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
+import { ALERT_TYPE_LIST } from '@/lib/settings/alert-types'
 
 const input = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-muted'
 const exportMain = 'rounded-md bg-[#6366f1] px-3.5 py-1.5 text-xs font-semibold text-white hover:opacity-90'
@@ -91,8 +93,16 @@ export default async function SettingsPage() {
     })
   }
 
+  // Viewer không đi qua nhánh Admin ở trên nhưng vẫn xem được loại nào đang bật (RLS cho thành viên đọc alert_rules).
+  if (me && !isAdmin) {
+    const { data } = await (await createClient()).from('alert_rules').select('type, params, enabled')
+    ruleRows = (data ?? []) as AlertRuleRow[]
+  }
+  const openAlerts = me ? await repo.alerts() : []
+
   const allDomains = await listed
-  const { params } = buildAlertConfig(ruleRows)
+  const { params, disabled } = buildAlertConfig(ruleRows)
+  const alertTypes = ALERT_TYPE_LIST.map(type => ({ type, enabled: !disabled.has(type), open: openAlerts.filter(a => a.type === type).length }))
   const thresholds = {
     clickHigh: params.click_drop.high_pct, clickCritical: params.click_drop.critical_pct, positionDiff: params.position_drop.min_diff,
     minClicks: params.click_drop.min_clicks, minImpressions: params.position_drop.min_impressions,
@@ -118,6 +128,12 @@ export default async function SettingsPage() {
           ? <KwpConnect connected={kwp.connected} dailyLimit={kwp.dailyLimit} usedToday={kwp.usedToday} />
           : <p className="text-xs text-muted">Chỉ quản trị viên được cấu hình kết nối.</p>}
       </Card>
+
+      {me && (
+        <Card title="Loại cảnh báo" sub={isAdmin ? 'Áp dụng cho mọi web, có hiệu lực ngay khi đổi' : 'Chỉ quản trị viên được đổi'}>
+          <AlertTypeToggles items={alertTypes} canEdit={isAdmin} />
+        </Card>
+      )}
 
       <Card title="Ngưỡng cảnh báo" sub={isAdmin ? 'Áp dụng từ lần Sync kế tiếp' : 'Chỉ quản trị viên được sửa'}>
         {isAdmin ? <ThresholdForm values={thresholds} canEdit /> : <p className="text-xs text-muted">Liên hệ quản trị viên để xem hoặc đổi ngưỡng.</p>}

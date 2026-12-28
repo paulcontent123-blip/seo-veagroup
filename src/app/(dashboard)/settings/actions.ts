@@ -1,6 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { emailConfigured, EMAIL_SETTING_KEY, loadEmailSetting, parseRecipients, sendEmail } from '@/lib/notify/email'
+import { ALERT_TYPE_INFO, isAlertType } from '@/lib/settings/alert-types'
 import { thresholdSchema, toRuleParams } from '@/lib/settings/thresholds'
 import { createClient } from '@/lib/supabase/server'
 import { writeAuditLog } from '@/lib/users/admin-api'
@@ -26,6 +27,38 @@ export async function saveThresholds(_prev: SettingsState, fd: FormData): Promis
   await writeAuditLog(g.me.userId, 'settings.thresholds', 'alert_rules', 'all', p.data)
   revalidatePath('/settings')
   return { ok: 'Đã lưu ngưỡng. Áp dụng từ lần Sync kế tiếp.' }
+}
+
+/**
+ * Bật / tắt một loại cảnh báo cho mọi web (thay đổi 030). Tắt thì đóng luôn cảnh báo đang mở của loại đó.
+ * Ghi `enabled` TRƯỚC rồi mới đóng: làm ngược lại thì job uptime chạy xen giữa sẽ mở lại cảnh báo vừa đóng.
+ */
+export async function setAlertEnabled(type: string, enabled: boolean): Promise<SettingsState> {
+  const g = await requireAdmin()
+  if (!g.ok) return { error: g.error }
+  if (!isAlertType(type) || typeof enabled !== 'boolean') return { error: 'Loại cảnh báo không hợp lệ' }
+  const { label } = ALERT_TYPE_INFO[type]
+
+  const sb = await createClient()
+  // Không gửi `params`: ngưỡng đã đặt giữ nguyên.
+  const saved = await sb.from('alert_rules').upsert({ type, enabled }, { onConflict: 'type' }).select('type')
+  if (saved.error) return { error: saved.error.message }
+
+  let closed = 0
+  let closeError: string | null = null
+  if (!enabled) {
+    const r = await sb.from('alerts')
+      .update({ status: 'resolved', resolved_by: g.me.userId, resolved_at: new Date().toISOString() })
+      .eq('type', type).in('status', ['open', 'acked']).select('id')
+    if (r.error) closeError = r.error.message
+    else closed = r.data?.length ?? 0
+  }
+
+  await writeAuditLog(g.me.userId, 'settings.alert_type', 'alert_rules', type, { enabled, closed, ...(closeError ? { closeError } : {}) })
+  revalidatePath('/', 'layout')   // số cảnh báo ở menu, Overview, Alerts, Audit
+  if (enabled) return { ok: `Đã bật cảnh báo ${label}. Web còn vượt ngưỡng sẽ hiện lại ở lần kiểm kế tiếp.` }
+  if (closeError) return { ok: `Đã tắt cảnh báo ${label}. Chưa đóng được cảnh báo đang mở, hệ thống sẽ tự đóng ở lần kiểm kế tiếp.` }
+  return { ok: `Đã tắt cảnh báo ${label}${closed ? `, đóng ${closed} cảnh báo` : ''}.` }
 }
 
 export async function saveAlertEmail(_prev: SettingsState, fd: FormData): Promise<SettingsState> {

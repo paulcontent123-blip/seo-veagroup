@@ -6,14 +6,18 @@ import { Panel } from '@/components/ui'
 import { countAudit } from '@/lib/audit/issues'
 import { loadAuditItems } from '@/lib/audit/load'
 import { getRepo } from '@/lib/repo'
+import { ALERT_TYPE_INFO, isAlertType } from '@/lib/settings/alert-types'
 import { createClient, supabaseConfigured } from '@/lib/supabase/server'
 
 export async function OpenAlerts() {
   const repo = await getRepo()
-  const [all, domains] = await Promise.all([
-    loadAuditItems(repo, supabaseConfigured() ? await createClient() : null),
+  const sb = supabaseConfigured() ? await createClient() : null
+  const [all, domains, rules] = await Promise.all([
+    loadAuditItems(repo, sb),
     repo.listDomains(),
+    sb ? sb.from('alert_rules').select('type').eq('enabled', false) : null,
   ])
+  const off = (rules?.data ?? []).flatMap(r => (isAlertType(r.type) ? [ALERT_TYPE_INFO[r.type].label] : []))
   const items = all.filter(i => i.fromAlert)
   const c = countAudit(items)
 
@@ -29,6 +33,7 @@ export async function OpenAlerts() {
       )}
       <Panel><AuditList items={items} names={new Map(domains.map(d => [d.hostname, d.displayName]))} empty="Không có cảnh báo nào cần giải quyết." /></Panel>
       <p className="text-xs text-muted">
+        {off.length > 0 && <><b className="text-warn">Đang tắt:</b> {off.join(', ')}. Các loại này không được báo. </>}
         <Link href="/audit?tab=rules#canh-bao" className="text-accent hover:underline">Xem quy tắc cảnh báo ⓘ</Link>
       </p>
     </>
