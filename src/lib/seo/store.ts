@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js'
 import { crawlSite, type Target } from './crawl'
 import type { PageData, PageExtra } from './parse'
 import type { SiteChecks } from './site-checks'
+import { recordTracking } from './tracking-io'
 
 export const DEMO_SITE = 'demo'
 export const appBaseUrl = () => process.env.APP_BASE_URL || 'http://localhost:3000'
@@ -50,6 +51,8 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
     const done = await finish({ status: 'success', pages: rows.length, notes: result.notes, checks })
     // Chưa áp migration cột `checks`: vẫn ghi nhận lượt quét, chỉ thiếu các kiểm tra mới.
     if (done.error) await finish({ status: 'success', pages: rows.length, notes: result.notes })
+    // Thay đổi 027: ghi nhận lỗi nào mới, đã sửa, quay lại. Không bao giờ làm hỏng lượt quét.
+    await recordTracking(sb, site, { pages: result.pages, site: result.site }, at)
     return { pages: rows.length }
   } catch (e) {
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 500)

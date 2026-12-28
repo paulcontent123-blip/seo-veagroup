@@ -4,6 +4,7 @@
   --bg: #f0f2f7; --bg2: #ffffff; --card: #ffffff; --line: #dde0ea;
   --fg: #111827; --muted: #4b5563; --faint: #9ca3af;
   --accent: #2563eb; --ok: #059669; --bad: #dc2626; --warn: #d97706;
+  --way2: #0284c7; --way3: #7c3aed;   /* màu Cách sửa 2 và 3 (Cách 1 dùng --ok) */
   color-scheme: light;
 }
 @media (prefers-color-scheme: dark) {
@@ -11,6 +12,7 @@
     --bg: #0f1117; --bg2: #171a23; --card: #1e2130; --line: #2a2f42;
     --fg: #e8eaf0; --muted: #9ba3b8; --faint: #6b7494;
     --accent: #4f8ef7; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+    --way2: #38bdf8; --way3: #a78bfa;
     color-scheme: dark;
   }
 }
@@ -18,6 +20,7 @@
     --bg: #0f1117; --bg2: #171a23; --card: #1e2130; --line: #2a2f42;
     --fg: #e8eaf0; --muted: #9ba3b8; --faint: #6b7494;
     --accent: #4f8ef7; --ok: #34d399; --bad: #f87171; --warn: #fbbf24;
+    --way2: #38bdf8; --way3: #a78bfa;
     color-scheme: dark;
 }
 
@@ -25,6 +28,7 @@
   --color-bg: var(--bg); --color-bg2: var(--bg2); --color-card: var(--card); --color-line: var(--line);
   --color-fg: var(--fg); --color-muted: var(--muted); --color-faint: var(--faint);
   --color-accent: var(--accent); --color-ok: var(--ok); --color-bad: var(--bad); --color-warn: var(--warn);
+  --color-way1: var(--ok); --color-way2: var(--way2); --color-way3: var(--way3);
   --font-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
 }
 

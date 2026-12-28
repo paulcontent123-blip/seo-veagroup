@@ -10,6 +10,8 @@ import { filterAudit } from '@/lib/audit/report'
 import { DEMO_SITE_LISTED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
+import { loadTrackingSummary } from '@/lib/seo/tracking-io'
+import { percentFixed } from '@/lib/seo/tracking'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { ScanButton } from './forms'
@@ -68,8 +70,8 @@ async function AuditPage({ searchParams }: { searchParams: SP }) {
   }
   const scanned = loadAudit(sb, undefined, { text: false })
   const latest = loadLatestScans(sb)
-  const [me, domains, scans, audit, all] = await Promise.all([
-    getSessionProfile(), repo.listDomains(), latest, scanned, loadAuditItems(repo, sb, { scanned, latest }),
+  const [me, domains, scans, audit, all, progress] = await Promise.all([
+    getSessionProfile(), repo.listDomains(), latest, scanned, loadAuditItems(repo, sb, { scanned, latest }), loadTrackingSummary(sb),
   ])
   const isAdmin = me?.role === 'admin'
 
@@ -165,6 +167,7 @@ async function AuditPage({ searchParams }: { searchParams: SP }) {
               <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
                 <th className="px-4">Website</th><th className="px-3 text-right">Trang</th>
                 <th className="px-3 text-right">High</th><th className="px-3 text-right">Medium</th>
+                {progress && <th className="px-3 text-right" title="Lỗi đã sửa / (đã sửa + còn mở), từ lần quét đầu được theo dõi">Đã sửa</th>}
                 <th className="px-3">Lần quét</th>
                 {isAdmin && <th className="px-4" />}
               </tr>
@@ -179,6 +182,11 @@ async function AuditPage({ searchParams }: { searchParams: SP }) {
                   <td className="px-3 text-right">{r.pages || '–'}</td>
                   <td className="px-3 text-right font-semibold text-bad">{r.pages ? r.counts.high : '–'}</td>
                   <td className="px-3 text-right text-warn">{r.pages ? r.counts.medium : '–'}</td>
+                  {progress && (() => {
+                    const p = progress.get(r.site)
+                    const pct = p ? percentFixed(p.fixed, p.open) : null
+                    return <td className="px-3 text-right text-xs">{p && pct !== null ? <span title={`${p.open} còn mở${p.reopened ? `, ${p.reopened} quay lại` : ''}`}>{p.fixed}/{p.fixed + p.open} <span className="text-ok">{pct}%</span></span> : <span className="text-muted">–</span>}</td>
+                  })()}
                   <td className="px-3 text-xs">
                     {!r.scan ? <span className="text-muted">chưa quét</span>
                       : r.scan.status === 'failed' ? <span className="text-bad" title={r.scan.error ?? ''}>lỗi: {r.scan.error?.replace('Không truy cập được trang chủ: ', 'không truy cập được, ').slice(0, 60)}</span>

@@ -2,6 +2,7 @@
 import Link from 'next/link'
 import type { AuditItem, AuditKind, Level } from '@/lib/audit/issues'
 import { fmtDate, fmtDateTime } from '@/lib/format'
+import { ISSUE_LABEL } from '@/lib/seo/rules'
 
 export const KIND_LABEL: Record<AuditKind, string> = { data: 'Đọc dữ liệu', seo: 'SEO Audit' }
 const LEVEL: Record<Level, { label: string; cls: string }> = {
@@ -14,6 +15,11 @@ export const LevelBadge = ({ level }: { level: Level }) => (
 const Tag = ({ children, cls = 'bg-line text-muted' }: { children: React.ReactNode; cls?: string }) => (
   <span className={`rounded px-1.5 py-0.5 text-[10px] ${cls}`}>{children}</span>
 )
+/** Lỗi quét có trang chi tiết riêng (giải thích, các bước sửa, danh sách trang); lỗi khác về trang audit của web. */
+const detailHref = (i: AuditItem) => {
+  const code = i.topic.startsWith('scan:') ? i.topic.slice(5) : ''
+  return Object.hasOwn(ISSUE_LABEL, code) ? `/audit/${i.hostname}/${code}` : `/audit/${i.hostname}`
+}
 const when = (s: string) => (s.length === 10 ? `số liệu đến ${fmtDate(s)}` : fmtDateTime(s))
 
 /** `names`: tên hiển thị theo hostname; bỏ trống khi danh sách chỉ của một web. */
@@ -40,7 +46,8 @@ function Row({ i, names }: { i: AuditItem; names?: Map<string, string> }) {
       </div>
       <div className="flex flex-col items-end gap-1 text-[11px] text-faint">
         {i.asOf && <span>{i.fromAlert && 'Phát hiện '}{when(i.asOf)}</span>}
-        {i.kind === 'seo' && <Link href={i.fixMode ? `/audit/${i.hostname}?sev=fix` : `/audit/${i.hostname}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-accent">{i.fixMode ? 'Sửa ở trang của web' : 'Xem từng trang'}</Link>}
+        {i.kind === 'seo' && <Link href={detailHref(i)} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-accent">{i.fixMode ? 'Sửa lỗi này ›' : 'Xem chi tiết ›'}</Link>}
+        {i.kind === 'data' && <Link href={`/domains/${i.hostname}`} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-accent">Xem số liệu ›</Link>}
       </div>
     </li>
   )

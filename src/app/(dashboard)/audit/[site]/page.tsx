@@ -1,32 +1,22 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
-import type { SupabaseClient } from '@supabase/supabase-js'
 import { Panel } from '@/components/ui'
-import { TASKS_ENABLED } from '@/lib/features'
 import { getRepo } from '@/lib/repo'
-import { criteriaOf } from '@/lib/seo/catalog'
+import { type AppliedRow, loadApplied } from '@/lib/seo/applied'
 import { BATCH_CAP, planBatch } from '@/lib/seo/batch'
-import { FIX_LABEL, fixFieldOf, fixModeOf, fixPreview, isFixableSite } from '@/lib/seo/fixes'
-import { countBySeverity, findIssues, HOW_TO, ISSUE_LABEL, type IssueSeverity } from '@/lib/seo/rules'
+import { FIX_LABEL, fixModeOf, isFixableSite } from '@/lib/seo/fixes'
+import { countBySeverity, findIssues, ISSUE_LABEL, type Issue, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
-import { suggestDescription, suggestTitle } from '@/lib/seo/suggest'
+import { loadTracking } from '@/lib/seo/tracking-io'
+import { FIX_WAY_HELP, FIX_WAY_SHORT, fixWayOf, type FixWay } from '@/lib/seo/tracking'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
-import { ApplyForm, AutoFixToggle, BatchFixButton, CheckInstallButton, FixForm, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
+import { TrackingPanel } from '../TrackingPanel'
+import { WAY_CHIP } from '../way-style'
+import { AutoFixToggle, BatchFixButton, CheckInstallButton, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
 import { fmtDateTime } from '@/lib/format'
 
 export const maxDuration = 60
-
-interface AppliedRow { id: string; path: string; field: string; value: string; original: string | null; applied_at: string; applied_by: string | null; batch_id?: string | null }
-
-/** Sửa đổi đang áp dụng. Chưa chạy migration batch_id thì đọc không có cột đó (trang vẫn chạy, chỉ chưa gom được theo đợt). */
-async function loadApplied(sb: SupabaseClient, site: string): Promise<AppliedRow[]> {
-  const cols = 'id, path, field, value, original, applied_at, applied_by'
-  const q = (c: string) => sb.from('seo_overrides').select(c).eq('site', site).eq('status', 'applied').order('applied_at', { ascending: false })
-  const withBatch = await q(`${cols}, batch_id`)
-  if (!withBatch.error) return (withBatch.data ?? []) as unknown as AppliedRow[]
-  return ((await q(cols)).data ?? []) as unknown as AppliedRow[]
-}
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const SEV: Record<IssueSeverity, { label: string; cls: string }> = {
@@ -34,11 +24,13 @@ const SEV: Record<IssueSeverity, { label: string; cls: string }> = {
   medium: { label: 'Medium', cls: 'bg-warn/15 text-warn' },
   low: { label: 'Medium', cls: 'bg-warn/15 text-warn' },   // chỉ còn 2 mức: mức thấp gộp vào Medium
 }
-const SHOWN = 80
+const SEV_RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
 
 export default async function SiteAuditPage({ params, searchParams }: { params: Promise<{ site: string }>; searchParams: SP }) {
   const site = decodeURIComponent((await params).site)
   const sev = String((await searchParams).sev ?? '')
+  const wayN = Number(String((await searchParams).way ?? ''))
+  const way: FixWay | null = wayN === 1 || wayN === 2 || wayN === 3 ? wayN : null
   const repo = await getRepo()
   if (!repo.tasksSupported) notFound()
   const isDemo = site === DEMO_SITE
@@ -48,20 +40,31 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const canFix = isFixableSite(site)   // web đã cài gói nhận sửa đổi
 
   const sb = await createClient()
-  const [me, scans, audit, overrides, autoSetting] = await Promise.all([
+  const [me, scans, audit, overrides, autoSetting, tracking] = await Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site),
     canFix ? loadApplied(sb, site).then(data => ({ data })) : Promise.resolve({ data: [] as AppliedRow[] }),
     isDemo ? sb.from('app_settings').select('value').eq('key', 'seo_auto_fix_demo').maybeSingle() : Promise.resolve({ data: null }),
+    loadTracking(sb, site),
   ])
   const isAdmin = me?.role === 'admin'
   const autoOn = !!(autoSetting.data?.value as { enabledAt?: string | null } | undefined)?.enabledAt
   const pages = audit.rows.map(r => r.page)
-  const byUrl = new Map(pages.map(p => [p.url, p]))
   const issues = findIssues(pages, audit.siteChecks.get(site))
   const counts = countBySeverity(issues)
   // Bộ lọc "Sửa được" chỉ có ở web đã cài gói (thay đổi 016): gom các lỗi có nút Sửa hoặc ô nhập lên một chỗ.
   const fixables = isDemo ? [] : issues.filter(i => fixModeOf(site, i.code) !== null)
-  const list = sev === 'fix' ? fixables : sev ? issues.filter(i => (sev === 'high') === (i.severity === 'high')) : issues
+  const base = (sev === 'fix' ? fixables : issues).filter(i => !way || fixWayOf(i.code) === way)
+  const list = sev && sev !== 'fix' ? base.filter(i => (sev === 'high') === (i.severity === 'high')) : base
+  const wayCount = { 1: 0, 2: 0, 3: 0 } as Record<FixWay, number>
+  for (const i of issues) wayCount[fixWayOf(i.code)]++
+  /** Đường dẫn giữ nguyên bộ lọc đang chọn, chỉ đổi phần được nêu. */
+  const href = (o: { sev?: string; way?: FixWay | null }) => {
+    const q = new URLSearchParams()
+    const sv = o.sev ?? sev, w = o.way === undefined ? way : o.way
+    if (sv) q.set('sev', sv)
+    if (w) q.set('way', String(w))
+    return q.size ? `/audit/${site}?${q}` : `/audit/${site}`
+  }
   const scan = scans.get(site)
   const applied = (overrides.data ?? []) as AppliedRow[]
   // Các sửa đổi cùng một đợt (từ 2 trang còn áp dụng) gom thành một dòng; còn lại hiện lẻ như cũ.
@@ -75,7 +78,18 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
     ? [...new Set(issues.map(i => i.code))].map(code => ({ code, plan: planBatch(site, issues, applied, code) })).flatMap(x => (x.plan && x.plan.total >= 2 ? [{ code: x.code, plan: x.plan }] : []))
     : []
   // Mỗi (trang, trường) chỉ cần một ô áp dụng dù có nhiều lỗi cùng trường.
-  const formShown = new Set<string>()
+  // Gom theo loại lỗi: cách sửa giống nhau cho mọi trang, nên chỉ ghi một lần ở đầu nhóm. Nhóm nặng và nhiều trang lên trước.
+  // Tiến độ từng loại lỗi (đã sửa / còn mở) lấy từ bảng theo dõi.
+  const progressOf = new Map<string, { fixed: number; open: number }>()
+  for (const r of tracking ?? []) {
+    const p = progressOf.get(r.code) ?? { fixed: 0, open: 0 }
+    if (r.status === 'fixed') p.fixed++; else p.open++
+    progressOf.set(r.code, p)
+  }
+  const groups = [...list.reduce((m, i) => m.set(i.code, [...(m.get(i.code) ?? []), i]), new Map<Issue['code'], Issue[]>())]
+    .map(([code, items]) => ({ code, items, severity: items.reduce((w, i) => (SEV_RANK[i.severity] < SEV_RANK[w] ? i.severity : w), items[0].severity) }))
+    .sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.items.length - a.items.length)
+
 
   return (
     <>
@@ -108,9 +122,17 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       )}
 
       {canFix && applied.length > 0 && (
-        <Panel title="Đang áp dụng" sub={`${applied.length} sửa đổi · web đọc các giá trị này từ CRM`} action={isAdmin ? <RefreshAppliedButton site={site} /> : undefined}>
+        <details open={applied.length <= 2} className="group rounded-xl border border-line bg-card">
+          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-sm">
+            <span className="text-muted group-open:hidden">▸</span><span className="hidden text-muted group-open:inline">▾</span>
+            <span className="font-semibold">Đang áp dụng</span>
+            <span className="tabular rounded-full bg-line px-2 py-0.5 text-[11px] font-semibold">{applied.length}</span>
+            <span className="text-xs text-muted">sửa đổi · web đọc các giá trị này từ CRM</span>
+          </summary>
+          {isAdmin && <div className="flex justify-end border-t border-line/60 px-4 py-1.5"><RefreshAppliedButton site={site} /></div>}
+          <div className="max-h-64 overflow-y-auto border-t border-line/60">
           <ul>{batches.map(([id, rows]) => (
-            <li key={id} className="flex flex-wrap items-start gap-3 border-b border-line/60 px-4 py-2 text-xs last:border-0">
+            <li key={id} className="flex flex-wrap items-start gap-3 border-b border-line/60 px-4 py-1 text-xs last:border-0">
               <details className="min-w-0 flex-1 basis-64">
                 <summary className="cursor-pointer"><span className="font-semibold">Đợt {rows.length} trang</span> <span className="rounded bg-line px-1.5 py-0.5 text-muted">{FIX_LABEL[rows[0].field] ?? rows[0].field}</span> <span className="text-muted">· {fmtDateTime(rows[0].applied_at)}</span></summary>
                 <ul className="mt-1 space-y-1">{rows.map(o => (
@@ -120,14 +142,15 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
               {isAdmin && <RevertBatchButton batch={id} count={rows.length} />}
             </li>
           ))}{singles.map(o => (
-            <li key={o.id} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-4 py-2 text-xs last:border-0">
+            <li key={o.id} className="flex flex-wrap items-center gap-3 border-b border-line/60 px-4 py-1 text-xs last:border-0">
               <span className="font-semibold">{o.path}</span><span className="rounded bg-line px-1.5 py-0.5 text-muted">{FIX_LABEL[o.field] ?? o.field}</span>
               {o.applied_by === null && <span className="rounded bg-accent/10 px-1.5 py-0.5 text-accent">tự sửa</span>}
               <span className="min-w-0 flex-1 basis-48">{o.field === 'title' || o.field === 'description' ? o.value : `Đã sửa (trước: ${o.original ?? 'không có'})`}</span>
               {isAdmin && <RevertButton id={o.id} />}
             </li>
           ))}</ul>
-        </Panel>
+          </div>
+        </details>
       )}
 
       {sev === 'fix' && batchPlans.length > 0 && (
@@ -141,9 +164,17 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         </Panel>
       )}
 
+      <TrackingPanel rows={tracking} canFix={canFix} activeWay={way} hrefs={{ 1: href({ way: way === 1 ? null : 1 }), 2: href({ way: way === 2 ? null : 2 }), 3: href({ way: way === 3 ? null : 3 }) }} />
+
+      {way && (
+        <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">
+          Đang xem <b>Cách {way}: {FIX_WAY_SHORT[way]}</b> ({wayCount[way]} lỗi). {FIX_WAY_HELP[way]} <Link href={href({ way: null })} className="font-semibold underline">Bỏ lọc</Link>
+        </p>
+      )}
+
       <div className="flex flex-wrap gap-2 text-xs">
         {([['', `Tất cả (${issues.length})`], ...(fixables.length || sev === 'fix' ? [['fix', `Sửa được (${fixables.length})`]] as const : []), ['high', `High (${counts.high})`], ['medium', `Medium (${counts.medium + counts.low})`]] as const).map(([v, l]) => (
-          <Link key={v} href={v ? `/audit/${site}?sev=${v}` : `/audit/${site}`}
+          <Link key={v} href={href({ sev: v })}
             className={`rounded-lg border px-3 py-1.5 ${sev === v ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`}>{l}</Link>
         ))}
       </div>
@@ -152,41 +183,47 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         {list.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">{pages.length ? 'Không có lỗi ở mức này.' : 'Chưa có dữ liệu. Bấm Quét.'}</p>
         ) : (
-          <ul>
-            {list.slice(0, SHOWN).map((i, n) => {
-              const page = byUrl.get(i.url)!
-              const brand = domain?.displayName ?? 'VEA Demo'
-              const suggestion = i.field === 'title' ? suggestTitle(page, brand) : i.field === 'description' ? suggestDescription(page, brand) : null
-              const key = `${i.path}|${i.field}`
-              const showForm = canFix && isAdmin && i.field && !formShown.has(key)
-              if (showForm) formShown.add(key)
-              const fixField = fixFieldOf(i.code)
-              const preview = canFix && isAdmin && fixField && !formShown.has(`${i.path}|${fixField}`) ? fixPreview(i, page.title) : null
-              if (preview) formShown.add(`${i.path}|${fixField}`)
-              return (
-                <li key={n} className="border-b border-line/60 px-4 py-3 last:border-0">
-                  <div className="flex flex-wrap items-start gap-3">
-                    <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SEV[i.severity].cls}`}>{SEV[i.severity].label}</span>
-                    <div className="min-w-0 flex-1 basis-64">
-                      <div className="text-sm font-semibold">{ISSUE_LABEL[i.code]} {criteriaOf(i.code).map(c => <span key={c} title="Liên quan tiêu chí trong checklist SEO" className="ml-0.5 rounded bg-line px-1.5 py-0.5 text-[10px] font-normal text-muted">{c}</span>)} <a href={i.url} target="_blank" rel="noopener noreferrer" className="ml-1 text-xs font-normal text-muted hover:text-accent">{i.path} ↗</a></div>
-                      <p className="text-xs text-muted">{i.message}</p>
-                      {i.current && <p className="mt-0.5 break-words text-xs">Hiện tại: <span className="text-muted">{i.current}</span></p>}
-                      {!showForm && suggestion && <p className="mt-0.5 text-xs">Bản nháp đề xuất: <span className="text-ok">{suggestion}</span></p>}
-                      {!suggestion && HOW_TO[i.code] && <p className="mt-0.5 text-xs">Cách sửa: <span className="text-muted">{HOW_TO[i.code]}</span></p>}
-                    </div>
-                    {TASKS_ENABLED && isAdmin && !isDemo && (
-                      <Link href={`/tasks?new=1&host=${encodeURIComponent(site)}&issue=${i.code}&path=${encodeURIComponent(i.path)}`} className="rounded-lg border border-line px-2.5 py-1 text-xs hover:bg-line/50">Tạo việc</Link>
-                    )}
-                  </div>
-                  {preview && <FixForm site={site} path={i.path} code={i.code} before={preview.before} after={preview.after} />}
-                  {showForm && <ApplyForm key={`${key}|${i.current}`} site={site} path={i.path} field={i.field!} suggestion={suggestion!} original={i.field === 'title' ? page.title : page.description} />}
-                </li>
-              )
-            })}
-          </ul>
+          <div>
+            <p className="border-b border-line px-4 py-2 text-xs text-muted">{groups.length} loại lỗi, {list.length} trang bị lỗi. Bấm vào một loại lỗi để xem giải thích, các bước sửa và danh sách trang.</p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-[13px]">
+                <thead>
+                  <tr className="border-b border-line text-left text-[11px] uppercase tracking-wide text-muted">
+                    <th className="px-4 py-2">Mức</th><th className="px-3 py-2">Loại lỗi</th>
+                    <th className="px-3 py-2 text-right">Trang</th><th className="px-3 py-2">Cách sửa</th>
+                    <th className="px-3 py-2">Đã sửa</th><th className="px-4 py-2" />
+                  </tr>
+                </thead>
+                <tbody className="tabular">
+                  {groups.map(g => {
+                    const w = fixWayOf(g.code)
+                    const pr = progressOf.get(g.code)
+                    const total = pr ? pr.fixed + pr.open : 0
+                    const to = `/audit/${site}/${g.code}`
+                    return (
+                      <tr key={g.code} className="border-b border-line/60 last:border-0 hover:bg-line/30">
+                        <td className="px-4 py-2.5"><span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SEV[g.severity].cls}`}>{SEV[g.severity].label}</span></td>
+                        <td className="px-3 py-2.5"><Link href={to} className="font-medium hover:text-accent">{ISSUE_LABEL[g.code]}</Link></td>
+                        <td className="px-3 py-2.5 text-right">{g.items.length}</td>
+                        <td className="px-3 py-2.5"><span title={FIX_WAY_HELP[w]} className={`whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${WAY_CHIP[w]}`}>Cách {w} · {FIX_WAY_SHORT[w]}</span></td>
+                        <td className="px-3 py-2.5">
+                          {pr ? (
+                            <div className="flex items-center gap-2 text-xs">
+                              <div className="h-1.5 w-16 overflow-hidden rounded-full bg-line"><div className="h-full bg-ok" style={{ width: `${total ? Math.round((pr.fixed / total) * 100) : 0}%` }} /></div>
+                              <span className="whitespace-nowrap text-muted">{pr.fixed}/{total}</span>
+                            </div>
+                          ) : <span className="text-xs text-muted">–</span>}
+                        </td>
+                        <td className="px-4 py-2.5 text-right"><Link href={to} className="whitespace-nowrap text-xs text-accent hover:underline">Chi tiết ›</Link></td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
         )}
       </Panel>
-      {list.length > SHOWN && <p className="text-xs text-muted">Đang hiện {SHOWN}/{list.length} lỗi, lọc theo mức để xem phần còn lại.</p>}
       <p className="text-xs text-muted">
         Bản đề xuất là nháp ghép từ nội dung của chính trang, cần người đọc lại. Ngưỡng độ dài là quy ước phổ biến, không phải quy định của Google.
         Công cụ đọc HTML máy chủ trả về, nội dung chỉ hiện bằng JavaScript sẽ không được tính.

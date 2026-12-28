@@ -27,10 +27,13 @@ export function AuditBySite({ items, names }: { items: AuditItem[]; names: Map<s
               </span>
               <span className={`tabular w-20 text-right text-xs font-semibold ${g.count.high ? 'text-bad' : 'text-faint'}`}>{g.count.high} High</span>
               <span className={`tabular w-24 text-right text-xs font-semibold ${g.count.medium ? 'text-warn' : 'text-faint'}`}>{g.count.medium} Medium</span>
+              {g.items.some(i => i.kind === 'seo') && (
+                <Link href={`/audit/${g.hostname}`} className="whitespace-nowrap rounded-lg border border-line px-2.5 py-1 text-xs font-medium text-accent hover:bg-line/40">Xem audit của web ›</Link>
+              )}
             </summary>
             <div className="border-t border-line/60 bg-bg2/40 pl-4">
               <AuditList items={g.items} />
-              <p className="px-4 pb-3 text-xs"><Link href={`/domains/${g.hostname}`} className="text-accent hover:underline">Mở trang của {g.name} →</Link></p>
+              <p className="px-4 pb-3 text-xs">{g.items.some(i => i.kind === 'seo') && <><Link href={`/audit/${g.hostname}`} className="text-accent hover:underline">Xem toàn bộ audit của {g.name} →</Link> · </>}<Link href={`/domains/${g.hostname}`} className="text-accent hover:underline">Mở trang của {g.name} →</Link></p>
             </div>
           </details>
         </li>

@@ -28,6 +28,8 @@ export interface Issue {
   current: string | null
   /** Có nếu lỗi sửa được bằng cách đổi tiêu đề hoặc mô tả. */
   field?: 'title' | 'description'
+  /** Phân biệt các lỗi cùng loại, cùng URL của một web (ví dụ mỗi host một lỗi http hoặc SSL). Dùng để theo dõi tiến độ sửa. */
+  subject?: string
 }
 
 export const ISSUE_LABEL: Record<IssueCode, string> = {
@@ -118,8 +120,8 @@ const pathOf = (u: URL) => { const p = u.pathname.replace(/\/+$/, ''); try { ret
 
 function siteIssues(site: SiteChecks): Issue[] {
   const out: Issue[] = []
-  const add = (code: IssueCode, severity: IssueSeverity, path: string, message: string, current: string | null = null) =>
-    out.push({ code, severity, url: new URL(path, site.origin).href, path, message, current })
+  const add = (code: IssueCode, severity: IssueSeverity, path: string, message: string, current: string | null = null, subject?: string) =>
+    out.push({ code, severity, url: new URL(path, site.origin).href, path, message, current, ...(subject ? { subject } : {}) })
   const r = site.robots
   if (r.status === null || r.status >= 500) add('robots_error', 'high', '/robots.txt', r.status ? `/robots.txt trả mã ${r.status}` : 'Không tải được /robots.txt')
   else if (r.status !== 200 || r.html || r.bytes > ROBOTS_MAX_BYTES) {
@@ -153,14 +155,14 @@ function siteIssues(site: SiteChecks): Issue[] {
 
   for (const c of site.certs) {
     if (c.error || (c.daysLeft !== null && c.daysLeft <= SSL_HIGH_DAYS)) {
-      add('ssl_invalid', 'high', '/', c.error ? `${c.host}: chứng chỉ không hợp lệ` : `${c.host}: chứng chỉ còn ${c.daysLeft} ngày`, c.error)
-    } else if (c.daysLeft !== null && c.daysLeft <= SSL_WARN_DAYS) add('ssl_expiring', 'medium', '/', `${c.host}: chứng chỉ còn ${c.daysLeft} ngày`)
+      add('ssl_invalid', 'high', '/', c.error ? `${c.host}: chứng chỉ không hợp lệ` : `${c.host}: chứng chỉ còn ${c.daysLeft} ngày`, c.error, c.host)
+    } else if (c.daysLeft !== null && c.daysLeft <= SSL_WARN_DAYS) add('ssl_expiring', 'medium', '/', `${c.host}: chứng chỉ còn ${c.daysLeft} ngày`, null, c.host)
   }
   for (const h of site.http.filter(x => !x.ok)) {
     const permanentHttps = (h.status === 301 || h.status === 308) && /^https:/i.test(h.location ?? '')
     add('http_redirect', 'medium', '/', permanentHttps
       ? `http://${h.host} chuyển sang một địa chỉ khác địa chỉ chính ${new URL(site.origin).hostname}`
-      : `http://${h.host} trả ${h.status}, chưa chuyển một bước 301/308 sang https`, h.location)
+      : `http://${h.host} trả ${h.status}, chưa chuyển một bước 301/308 sang https`, h.location, h.host)
   }
   if (site.missingStatus === 200) add('soft_404', 'medium', '/', 'Mở một địa chỉ không tồn tại vẫn nhận mã 200')
   if (site.otherHost?.status === 200) {
