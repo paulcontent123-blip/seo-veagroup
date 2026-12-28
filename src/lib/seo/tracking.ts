@@ -155,13 +155,17 @@ export function diffIssues(previous: TrackRow[], current: Issue[], observed: Obs
 
 export interface OverrideRef { id: string; path: string; field: string; appliedAt: string }
 
-/** Gán "sửa bằng dashboard" cho lỗi vừa sửa nếu có bản sửa đúng trang, đúng trường, áp dụng sau lần cuối còn thấy lỗi. */
+/**
+ * Gán "sửa bằng dashboard" cho lỗi vừa hết nếu trang đó đang có bản sửa của dashboard cho đúng trường ấy (`overrides` chỉ gồm bản đang áp dụng).
+ * Cố ý KHÔNG so giờ áp dụng với lần cuối thấy lỗi: giờ áp dụng lấy từ đồng hồ database, giờ quét lấy từ đồng hồ máy chạy code, lệch vài giây
+ * là gán nhầm; và web thật nhớ tạm tới 1 phút nên lần quét ngay sau khi sửa vẫn còn thấy lỗi.
+ */
 export function attributeFixes(fixed: TrackRow[], overrides: OverrideRef[]): TrackRow[] {
   return fixed.map(r => {
     const field = overrideFieldOf(r.code)
     if (!field) return r
     const hit = overrides
-      .filter(o => o.path === r.path && o.field === field && Date.parse(o.appliedAt) >= Date.parse(r.lastSeen))
+      .filter(o => o.path === r.path && o.field === field)
       .sort((a, b) => Date.parse(b.appliedAt) - Date.parse(a.appliedAt))[0]
     return hit ? { ...r, fixedVia: 'dashboard', overrideId: hit.id } : r
   })

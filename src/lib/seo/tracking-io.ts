@@ -65,8 +65,7 @@ export async function recordTracking(sb: SupabaseClient, site: string, result: S
 
     let attributed = new Map<string, TrackRow>()
     if (diff.newlyFixed.length) {
-      const since = diff.newlyFixed.reduce((m, r) => (r.lastSeen < m ? r.lastSeen : m), diff.newlyFixed[0].lastSeen)
-      const { data } = await sb.from('seo_overrides').select('id, path, field, applied_at').eq('site', site).eq('status', 'applied').gte('applied_at', since)
+      const { data } = await sb.from('seo_overrides').select('id, path, field, applied_at').eq('site', site).eq('status', 'applied')
       const overrides: OverrideRef[] = ((data ?? []) as { id: string; path: string; field: string; applied_at: string }[])
         .map(o => ({ id: o.id, path: o.path, field: o.field, appliedAt: o.applied_at }))
       attributed = new Map(attributeFixes(diff.newlyFixed, overrides).map(r => [keyOf(r.code, r.url), r]))

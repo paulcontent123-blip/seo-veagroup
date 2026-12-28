@@ -118,13 +118,16 @@ describe('attributeFixes: sửa bằng dashboard hay ngoài', () => {
     const [r] = attributeFixes([fixed], [{ id: 'ov1', path: '/a', field: 'title', appliedAt: '2026-12-24T01:00:00Z' }])
     expect(r).toMatchObject({ fixedVia: 'dashboard', overrideId: 'ov1' })
   })
-  it('bản sửa của trường khác, trang khác hoặc áp trước lần cuối còn thấy lỗi thì vẫn là ngoài dashboard', () => {
+  it('bản sửa của trường khác hoặc trang khác thì vẫn là ngoài dashboard', () => {
     const out = attributeFixes([fixed], [
       { id: 'a', path: '/a', field: 'description', appliedAt: '2026-12-24T01:00:00Z' },
       { id: 'b', path: '/b', field: 'title', appliedAt: '2026-12-24T01:00:00Z' },
-      { id: 'c', path: '/a', field: 'title', appliedAt: '2026-12-21T01:00:00Z' },
     ])
     expect(out[0].fixedVia).toBe('ngoai')
+  })
+  it('đồng hồ máy nhanh hơn database, hoặc web nhớ tạm nên lần quét trước còn thấy lỗi: vẫn là sửa bằng dashboard', () => {
+    const before = new Date(Date.parse(fixed.lastSeen) - 5000).toISOString()
+    expect(attributeFixes([fixed], [{ id: 'ov1', path: '/a', field: 'title', appliedAt: before }])[0]).toMatchObject({ fixedVia: 'dashboard', overrideId: 'ov1' })
   })
   it('lỗi không sửa được từ dashboard (H1) luôn là ngoài dashboard', () => {
     const h1 = row({ code: 'h1_missing', path: '/a', status: 'fixed', fixedAt: T3, lastSeen: T2, fixedVia: 'ngoai' })
