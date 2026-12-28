@@ -26,7 +26,7 @@ export async function scanSite(_prev: AuditState, fd: FormData): Promise<AuditSt
   }
   const out = await runWithAuto(sb, site, g.me.userId)
   await writeAuditLog(g.me.userId, 'seo.scan', 'site', site, 'error' in out ? { error: out.error } : { pages: out.pages })
-  revalidatePath('/audit'); revalidatePath(`/audit/${site}`); revalidatePath('/audit/[site]/[code]', 'page')
+  revalidatePath('/audit'); revalidatePath(`/audit/${site}`); revalidatePath('/audit/[site]/[code]', 'page'); revalidatePath('/audit/[site]/trang', 'page')
   if ('error' in out) return { error: out.error }
   if (out.reverted) return { error: `Tự sửa đã hoàn tác đợt vừa sửa và tự tắt. ${out.note ?? ''}`.trim() }
   return { ok: `Đã quét ${out.pages} trang${out.fixed ? `, tự sửa ${out.fixed} trang` : ''}${out.note ? `. ${out.note}` : ''}` }
@@ -93,7 +93,7 @@ async function save(userId: string, site: string, path: string, field: string, v
 /** Quét lại để xác nhận web đã đổi thật. Web thật có thể mất tới 1 phút mới thấy sửa đổi (web nhớ tạm), nên nhắc bấm Quét lại nếu lỗi còn. */
 async function rescan(site: string, userId: string, done: string): Promise<AuditState> {
   const out = await runWithAuto(await createClient(), site, userId)
-  revalidatePath(`/audit/${site}`); revalidatePath('/audit'); revalidatePath('/audit/[site]/[code]', 'page')
+  revalidatePath(`/audit/${site}`); revalidatePath('/audit'); revalidatePath('/audit/[site]/[code]', 'page'); revalidatePath('/audit/[site]/trang', 'page')
   if ('error' in out) return { ok: `${done}. Chưa quét lại được (${out.error}), hãy bấm Quét lại.` }
   if (out.reverted) return { error: `${done}, nhưng Tự sửa đã hoàn tác đợt vừa sửa và tự tắt. ${out.note ?? ''}`.trim() }
   return { ok: `${done} và đã quét lại${out.fixed ? `, tự sửa thêm ${out.fixed} trang` : ''}.${site === DEMO_SITE ? '' : ' Web thật nhớ tạm tối đa 1 phút; nếu lỗi còn, đợi chút rồi bấm Quét lại.'}${out.note ? ` ${out.note}.` : ''}` }

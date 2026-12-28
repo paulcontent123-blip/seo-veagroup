@@ -6,6 +6,7 @@ import { getRepo } from '@/lib/repo'
 import { loadApplied } from '@/lib/seo/applied'
 import { BATCH_CAP, planBatch } from '@/lib/seo/batch'
 import { criteriaOf } from '@/lib/seo/catalog'
+import { pageHref, readablePath } from '@/lib/seo/by-page'
 import { isFixableSite } from '@/lib/seo/fixes'
 import { GUIDE } from '@/lib/seo/guide'
 import { findIssues, HOW_TO, ISSUE_LABEL, type IssueCode, type IssueSeverity } from '@/lib/seo/rules'
@@ -127,7 +128,7 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ si
                 {reopened.length > 0 && <p className="text-bad">{reopened.length} trang bị lỗi quay lại sau khi đã sửa.</p>}
                 {fixedRows.length > 0 && (
                   <ul className="space-y-1">{fixedRows.slice(0, 10).map(r => (
-                    <li key={r.url}><span className="break-all font-medium">{r.path}</span> <span className="text-muted">· {r.fixedAt ? fmtDateTime(r.fixedAt) : ''}</span>{' '}
+                    <li key={r.url}><Link href={pageHref(site, r.path)} className="break-all font-medium hover:text-accent">{readablePath(r.path)}</Link> <span className="text-muted">· {r.fixedAt ? fmtDateTime(r.fixedAt) : ''}</span>{' '}
                       <span className={`rounded px-1.5 py-0.5 ${r.fixedVia === 'dashboard' ? 'bg-accent/10 text-accent' : 'bg-line text-muted'}`}>{r.fixedVia === 'dashboard' ? 'bằng dashboard' : 'ngoài dashboard'}</span></li>
                   ))}</ul>
                 )}

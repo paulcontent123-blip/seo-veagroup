@@ -5,6 +5,7 @@ import { getRepo } from '@/lib/repo'
 import { type AppliedRow, loadApplied } from '@/lib/seo/applied'
 import { autoKeyFor, parseAutoSetting, previewAutoFixes } from '@/lib/seo/autorun'
 import { BATCH_CAP, planBatch } from '@/lib/seo/batch'
+import { groupByPage } from '@/lib/seo/by-page'
 import { FIX_LABEL, fixModeOf, isFixableSite } from '@/lib/seo/fixes'
 import { countBySeverity, findIssues, ISSUE_LABEL, type Issue, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
@@ -13,6 +14,7 @@ import { FIX_WAY_HELP, FIX_WAY_SHORT, fixWayOf, type FixWay } from '@/lib/seo/tr
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { AutoFixPanel } from '../AutoFixPanel'
+import { PageTable } from '../PageTable'
 import { TrackingPanel } from '../TrackingPanel'
 import { WAY_CHIP } from '../way-style'
 import { BatchFixButton, CheckInstallButton, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
@@ -31,6 +33,7 @@ const SEV_RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
 export default async function SiteAuditPage({ params, searchParams }: { params: Promise<{ site: string }>; searchParams: SP }) {
   const site = decodeURIComponent((await params).site)
   const sev = String((await searchParams).sev ?? '')
+  const byPage = String((await searchParams).view ?? '') === 'trang'
   const wayN = Number(String((await searchParams).way ?? ''))
   const way: FixWay | null = wayN === 1 || wayN === 2 || wayN === 3 ? wayN : null
   const repo = await getRepo()
@@ -60,11 +63,12 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const wayCount = { 1: 0, 2: 0, 3: 0 } as Record<FixWay, number>
   for (const i of issues) wayCount[fixWayOf(i.code)]++
   /** Đường dẫn giữ nguyên bộ lọc đang chọn, chỉ đổi phần được nêu. */
-  const href = (o: { sev?: string; way?: FixWay | null }) => {
+  const href = (o: { sev?: string; way?: FixWay | null; byPage?: boolean }) => {
     const q = new URLSearchParams()
     const sv = o.sev ?? sev, w = o.way === undefined ? way : o.way
     if (sv) q.set('sev', sv)
     if (w) q.set('way', String(w))
+    if (o.byPage ?? byPage) q.set('view', 'trang')
     return q.size ? `/audit/${site}?${q}` : `/audit/${site}`
   }
   const scan = scans.get(site)
@@ -79,7 +83,6 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const batchPlans = canFix && !isDemo && isAdmin
     ? [...new Set(issues.map(i => i.code))].map(code => ({ code, plan: planBatch(site, issues, applied, code) })).flatMap(x => (x.plan && x.plan.total >= 2 ? [{ code: x.code, plan: x.plan }] : []))
     : []
-  // Mỗi (trang, trường) chỉ cần một ô áp dụng dù có nhiều lỗi cùng trường.
   // Gom theo loại lỗi: cách sửa giống nhau cho mọi trang, nên chỉ ghi một lần ở đầu nhóm. Nhóm nặng và nhiều trang lên trước.
   // Tiến độ từng loại lỗi (đã sửa / còn mở) lấy từ bảng theo dõi.
   const progressOf = new Map<string, { fixed: number; open: number }>()
@@ -91,7 +94,10 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const groups = [...list.reduce((m, i) => m.set(i.code, [...(m.get(i.code) ?? []), i]), new Map<Issue['code'], Issue[]>())]
     .map(([code, items]) => ({ code, items, severity: items.reduce((w, i) => (SEV_RANK[i.severity] < SEV_RANK[w] ? i.severity : w), items[0].severity) }))
     .sort((a, b) => SEV_RANK[a.severity] - SEV_RANK[b.severity] || b.items.length - a.items.length)
-
+  // Cách xem "Từng trang" (thay đổi 032): cùng danh sách lỗi đã lọc, nên tổng luôn khớp với cách xem theo loại lỗi.
+  const filtered = !!sev || !!way
+  const paged = byPage ? groupByPage(pages, list, tracking) : null
+  const pageRows = (paged?.rows ?? []).filter(p => !filtered || p.issues.length > 0)
 
   return (
     <>
@@ -158,7 +164,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         </Panel>
       )}
 
-      <TrackingPanel rows={tracking} canFix={canFix} activeWay={way} hrefs={{ 1: href({ way: way === 1 ? null : 1 }), 2: href({ way: way === 2 ? null : 2 }), 3: href({ way: way === 3 ? null : 3 }) }} />
+      <TrackingPanel site={site} rows={tracking} canFix={canFix} activeWay={way} hrefs={{ 1: href({ way: way === 1 ? null : 1 }), 2: href({ way: way === 2 ? null : 2 }), 3: href({ way: way === 3 ? null : 3 }) }} />
 
       {way && (
         <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">
@@ -166,14 +172,20 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         </p>
       )}
 
-      <div className="flex flex-wrap gap-2 text-xs">
+      <div className="flex flex-wrap items-center gap-2 text-xs">
+        <div className="mr-2 inline-flex rounded-lg border border-line bg-bg p-0.5">
+          {([[false, 'Theo loại lỗi'], [true, 'Từng trang']] as const).map(([v, l]) => (
+            <Link key={l} href={href({ byPage: v })} aria-current={byPage === v ? 'true' : undefined}
+              className={`rounded-md px-3 py-1 font-semibold ${byPage === v ? 'bg-accent text-white' : 'text-muted hover:bg-line/60'}`}>{l}</Link>
+          ))}
+        </div>
         {([['', `Tất cả (${issues.length})`], ...(fixables.length || sev === 'fix' ? [['fix', `Sửa được (${fixables.length})`]] as const : []), ['high', `High (${counts.high})`], ['medium', `Medium (${counts.medium + counts.low})`]] as const).map(([v, l]) => (
           <Link key={v} href={href({ sev: v })}
             className={`rounded-lg border px-3 py-1.5 ${sev === v ? 'border-accent bg-accent/15 font-semibold text-accent' : 'border-line text-muted hover:text-fg'}`}>{l}</Link>
         ))}
       </div>
 
-      <Panel>
+      {paged && pages.length > 0 ? <PageTable site={site} rows={pageRows.map(({ issues: own, ...p }) => ({ ...p, count: own.length }))} common={paged.common.map(i => ({ code: i.code, label: ISSUE_LABEL[i.code], message: i.message }))} scanned={pages.length} /> : <Panel>
         {list.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">{pages.length ? 'Không có lỗi ở mức này.' : 'Chưa có dữ liệu. Bấm Quét.'}</p>
         ) : (
@@ -217,7 +229,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
             </div>
           </div>
         )}
-      </Panel>
+      </Panel>}
       <p className="text-xs text-muted">
         Bản đề xuất là nháp ghép từ nội dung của chính trang, cần người đọc lại. Ngưỡng độ dài là quy ước phổ biến, không phải quy định của Google.
         Công cụ đọc HTML máy chủ trả về, nội dung chỉ hiện bằng JavaScript sẽ không được tính.

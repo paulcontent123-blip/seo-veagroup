@@ -1,7 +1,8 @@
 import Link from 'next/link'
 import { Panel } from '@/components/ui'
 import { fmtDateTime } from '@/lib/format'
-import { ISSUE_LABEL, type IssueCode } from '@/lib/seo/rules'
+import { pageHref, readablePath } from '@/lib/seo/by-page'
+import { ISSUE_LABEL, SITE_CODES, type IssueCode } from '@/lib/seo/rules'
 import { WAY_BAR, WAY_CHIP } from './way-style'
 import { FIX_WAY_SHORT, fixWayOf, percentFixed, summarize, type FixWay, type TrackRow } from '@/lib/seo/tracking'
 
@@ -9,6 +10,11 @@ const SHOWN = 15
 const WAYS: FixWay[] = [1, 2, 3]
 const label = (code: string) => ISSUE_LABEL[code as IssueCode] ?? code
 const DONE_BY: Record<FixWay, string> = { 1: 'hệ thống làm', 2: 'hệ thống + người', 3: 'người làm' }
+
+/** Đường dẫn của lỗi, bấm sang trang chi tiết của trang đó; lỗi chung của web thì chỉ là chữ. */
+const PathLink = ({ site, r }: { site: string; r: TrackRow }) => (SITE_CODES.has(r.code as IssueCode)
+  ? <span>{r.path}</span>
+  : <Link href={pageHref(site, r.path)} className="break-all hover:text-accent hover:underline">{readablePath(r.path)}</Link>)
 
 /** Tên các loại lỗi còn mở, loại nhiều nhất trước. */
 function openNames(rows: TrackRow[]): string[] {
@@ -21,7 +27,7 @@ function openNames(rows: TrackRow[]): string[] {
  * Khối "Tiến độ sửa lỗi" của một web (thay đổi 027). `rows` null = chưa áp migration.
  * Ba thẻ Cách 1, 2, 3 là bộ lọc: bấm vào thì danh sách lỗi bên dưới chỉ còn lỗi của cách đó.
  */
-export function TrackingPanel({ rows, canFix, activeWay, hrefs }: { rows: TrackRow[] | null; canFix: boolean; activeWay: FixWay | null; hrefs: Record<FixWay, string> }) {
+export function TrackingPanel({ site, rows, canFix, activeWay, hrefs }: { site: string; rows: TrackRow[] | null; canFix: boolean; activeWay: FixWay | null; hrefs: Record<FixWay, string> }) {
   if (rows === null) {
     return <p className="rounded-lg border border-line bg-card px-4 py-2 text-xs text-muted">Theo dõi tiến độ sửa lỗi chưa bật (chưa áp migration seo_issue_tracking).</p>
   }
@@ -87,7 +93,7 @@ export function TrackingPanel({ rows, canFix, activeWay, hrefs }: { rows: TrackR
           <div>
             <div className="mb-1 font-semibold text-bad">Lỗi quay lại sau khi đã sửa</div>
             <ul className="space-y-0.5">{reopened.slice(0, SHOWN).map(r => (
-              <li key={`${r.code}|${r.url}`}><span className="font-medium">{label(r.code)}</span> <span className="text-muted">{r.path} · quay lại {r.reopenedAt ? fmtDateTime(r.reopenedAt) : ''} ({r.reopenCount} lần)</span></li>
+              <li key={`${r.code}|${r.url}`}><span className="font-medium">{label(r.code)}</span> <span className="text-muted"><PathLink site={site} r={r} /> · quay lại {r.reopenedAt ? fmtDateTime(r.reopenedAt) : ''} ({r.reopenCount} lần)</span></li>
             ))}</ul>
           </div>
         )}
@@ -97,7 +103,7 @@ export function TrackingPanel({ rows, canFix, activeWay, hrefs }: { rows: TrackR
             <summary className="cursor-pointer font-semibold">Đã sửa gần đây ({fixed.length}) <span className="font-normal text-muted">· {fixed.filter(r => r.fixedVia === 'dashboard').length} bằng dashboard, {fixed.filter(r => r.fixedVia !== 'dashboard').length} ngoài dashboard</span></summary>
             <ul className="mt-1 space-y-0.5">{fixed.slice(0, SHOWN).map(r => (
               <li key={`${r.code}|${r.url}`}>
-                <span className="font-medium">{label(r.code)}</span> <span className="text-muted">{r.path} · {r.fixedAt ? fmtDateTime(r.fixedAt) : ''}</span>{' '}
+                <span className="font-medium">{label(r.code)}</span> <span className="text-muted"><PathLink site={site} r={r} /> · {r.fixedAt ? fmtDateTime(r.fixedAt) : ''}</span>{' '}
                 <span className={`rounded px-1.5 py-0.5 ${r.fixedVia === 'dashboard' ? 'bg-accent/10 text-accent' : 'bg-line text-muted'}`}>{r.fixedVia === 'dashboard' ? 'sửa bằng dashboard' : 'sửa ngoài dashboard'}</span>
               </li>
             ))}</ul>
