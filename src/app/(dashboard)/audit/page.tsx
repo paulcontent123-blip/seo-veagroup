@@ -20,7 +20,7 @@ import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 import { fmtDateTime } from '@/lib/format'
 import { perfPage } from '@/lib/perf'
 
-export const maxDuration = 60
+export const maxDuration = 120   // một lượt Tự sửa trên web thật gồm vài lần quét và báo web làm mới (thay đổi 028)
 
 function Tabs({ active }: { active: 'results' | 'rules' }) {
   return (

@@ -43,3 +43,19 @@ export async function checkInstalled(site: string, fetcher: typeof fetch = fetch
     return res.headers.get('x-seo-crm') === '1'
   } catch { return null }
 }
+
+/**
+ * Báo web làm mới nhiều trang, từng trang một và nghỉ giữa các trang. Mỗi trang được ghé một lần nên web dựng lại trang đó ngay;
+ * dựng lại nhiều trang cùng lúc làm máy chủ nhỏ và Supabase quá tải: có trang đọc dữ liệu lỗi, dựng ra bản 404 hoặc không có thẻ
+ * (đã xảy ra với xemtarot ngày 18/12). Dừng khi hết `budgetMs`; trang chưa làm xong tính vào số trả về ("chưa làm mới").
+ */
+export async function pushMany(site: string, paths: string[], budgetMs = 45_000, fetcher: typeof fetch = fetch): Promise<number> {
+  const deadline = Date.now() + budgetMs
+  let notDone = 0
+  for (let i = 0; i < paths.length; i++) {
+    if (Date.now() > deadline) { notDone += paths.length - i; break }
+    if (!(await pushRevalidate(site, paths[i], fetcher))) notDone++
+    await new Promise(r => setTimeout(r, 700))
+  }
+  return notDone
+}

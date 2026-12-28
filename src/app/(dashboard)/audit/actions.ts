@@ -2,12 +2,13 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
-import { autoFixes } from '@/lib/seo/auto'
+import { autoKeyFor, parseAutoSetting } from '@/lib/seo/autorun'
+import { runWithAuto } from '@/lib/seo/autorun-io'
 import { planBatch } from '@/lib/seo/batch'
 import { FIX_VALUE, fixFieldOf, isFixableSite, pathAllowed } from '@/lib/seo/fixes'
 import { findIssues } from '@/lib/seo/rules'
-import { checkInstalled, pushRevalidate } from '@/lib/seo/site-link'
-import { DEMO_SITE, loadAudit, runScan } from '@/lib/seo/store'
+import { checkInstalled, pushMany, pushRevalidate } from '@/lib/seo/site-link'
+import { DEMO_SITE, loadAudit } from '@/lib/seo/store'
 import { writeAuditLog } from '@/lib/users/admin-api'
 import { requireAdmin } from '@/lib/users/session'
 
@@ -23,11 +24,12 @@ export async function scanSite(_prev: AuditState, fd: FormData): Promise<AuditSt
     const { data } = await sb.from('domains').select('hostname').eq('hostname', site).eq('status', 'active').maybeSingle()
     if (!data) return { error: 'Domain không hợp lệ' }
   }
-  const out = site === DEMO_SITE ? await scanDemo(g.me.userId) : await runScan(sb, site, g.me.userId)
+  const out = await runWithAuto(sb, site, g.me.userId)
   await writeAuditLog(g.me.userId, 'seo.scan', 'site', site, 'error' in out ? { error: out.error } : { pages: out.pages })
   revalidatePath('/audit'); revalidatePath(`/audit/${site}`); revalidatePath('/audit/[site]/[code]', 'page')
   if ('error' in out) return { error: out.error }
-  return { ok: `Đã quét ${out.pages} trang${'fixed' in out && out.fixed ? `, tự sửa ${out.fixed} lỗi` : ''}` }
+  if (out.reverted) return { error: `Tự sửa đã hoàn tác đợt vừa sửa và tự tắt. ${out.note ?? ''}`.trim() }
+  return { ok: `Đã quét ${out.pages} trang${out.fixed ? `, tự sửa ${out.fixed} trang` : ''}${out.note ? `. ${out.note}` : ''}` }
 }
 
 const applySchema = z.object({
@@ -90,53 +92,37 @@ async function save(userId: string, site: string, path: string, field: string, v
 
 /** Quét lại để xác nhận web đã đổi thật. Web thật có thể mất tới 1 phút mới thấy sửa đổi (web nhớ tạm), nên nhắc bấm Quét lại nếu lỗi còn. */
 async function rescan(site: string, userId: string, done: string): Promise<AuditState> {
-  const out = site === DEMO_SITE ? await scanDemo(userId) : await runScan(await createClient(), site, userId)
+  const out = await runWithAuto(await createClient(), site, userId)
   revalidatePath(`/audit/${site}`); revalidatePath('/audit'); revalidatePath('/audit/[site]/[code]', 'page')
   if ('error' in out) return { ok: `${done}. Chưa quét lại được (${out.error}), hãy bấm Quét lại.` }
-  const fixed = 'fixed' in out ? out.fixed : 0
-  return { ok: `${done} và đã quét lại${fixed ? `, tự sửa thêm ${fixed} lỗi` : ''}.${site === DEMO_SITE ? '' : ' Web thật nhớ tạm tối đa 1 phút; nếu lỗi còn, đợi chút rồi bấm Quét lại.'}` }
+  if (out.reverted) return { error: `${done}, nhưng Tự sửa đã hoàn tác đợt vừa sửa và tự tắt. ${out.note ?? ''}`.trim() }
+  return { ok: `${done} và đã quét lại${out.fixed ? `, tự sửa thêm ${out.fixed} trang` : ''}.${site === DEMO_SITE ? '' : ' Web thật nhớ tạm tối đa 1 phút; nếu lỗi còn, đợi chút rồi bấm Quét lại.'}${out.note ? ` ${out.note}.` : ''}` }
 }
 
-const AUTO_KEY = 'seo_auto_fix_demo'
-
-/** Quét web giả; nếu đang bật Tự sửa thì áp các lỗi an toàn rồi quét lại. Bản do máy sửa có applied_by để trống. */
-async function scanDemo(userId: string): Promise<{ pages: number; fixed: number } | { error: string }> {
-  const sb = await createClient()
-  const first = await runScan(sb, DEMO_SITE, userId)
-  if ('error' in first) return first
-  const { data: setting } = await sb.from('app_settings').select('value').eq('key', AUTO_KEY).maybeSingle()
-  const enabledAt = (setting?.value as { enabledAt?: string | null } | undefined)?.enabledAt
-  if (!enabledAt) return { ...first, fixed: 0 }
-
-  const [{ rows, siteChecks }, history] = await Promise.all([
-    loadAudit(sb, DEMO_SITE),
-    sb.from('seo_overrides').select('path, field, status, reverted_at').eq('site', DEMO_SITE),
-  ])
-  if (history.error) return { error: history.error.message }
-  const fixes = autoFixes(findIssues(rows.map(r => r.page), siteChecks.get(DEMO_SITE)), history.data ?? [], enabledAt)
-  let fixed = 0
-  for (const f of fixes) {
-    const { data } = await sb.from('seo_overrides').insert({ site: DEMO_SITE, ...f, applied_by: null }).select('id').single()
-    if (!data) continue
-    fixed++
-    await writeAuditLog(userId, 'seo.auto', 'override', data.id, { ...f })
-  }
-  if (!fixed) return { ...first, fixed }
-  const again = await runScan(sb, DEMO_SITE, userId)
-  return 'error' in again ? again : { ...again, fixed }
-}
-
-/** Bật / tắt Tự sửa cho web giả. Bật là quét và sửa luôn. */
+/**
+ * Bật / tắt Tự sửa của một web (site mẫu hoặc web thật đã được bật sửa từ dashboard). Web thật chỉ bật được khi đã cài gói
+ * nhận sửa đổi. Bật là quét và sửa luôn (tối đa 25 trang một lượt). Tắt thì giữ những gì đã sửa, muốn bỏ thì Hoàn tác.
+ */
 export async function setAutoFix(_prev: AuditState, fd: FormData): Promise<AuditState> {
   const g = await requireAdmin()
   if (!g.ok) return { error: g.error }
+  const site = String(fd.get('site') ?? DEMO_SITE)
   const on = fd.get('on') === '1'
+  if (!isFixableSite(site)) return { error: 'Web này chưa được bật sửa từ dashboard' }
+  if (on && site !== DEMO_SITE) {
+    const installed = await checkInstalled(site)
+    if (installed === null) return { error: 'Không kết nối được tới web để kiểm gói nhận sửa đổi, thử lại sau' }
+    if (!installed) return { error: 'Không bật được Tự sửa: web chưa cài gói nhận sửa đổi (không thấy header x-seo-crm). Cần cài gói và kiểm tra cài đặt trước.' }
+  }
   const sb = await createClient()
-  const { error } = await sb.from('app_settings').upsert({ key: AUTO_KEY, value: { enabledAt: on ? new Date().toISOString() : null } }, { onConflict: 'key' })
+  const key = autoKeyFor(site)
+  const { data: cur } = await sb.from('app_settings').select('value').eq('key', key).maybeSingle()
+  const prev = parseAutoSetting(cur?.value)
+  const { error } = await sb.from('app_settings').upsert({ key, value: { enabledAt: on ? new Date().toISOString() : null, lastRun: on ? null : prev.lastRun } }, { onConflict: 'key' })
   if (error) return { error: error.message }
-  await writeAuditLog(g.me.userId, 'seo.auto_setting', 'site', DEMO_SITE, { on })
-  if (on) return rescan(DEMO_SITE, g.me.userId, 'Đã bật Tự sửa')
-  revalidatePath('/audit/demo')
+  await writeAuditLog(g.me.userId, 'seo.auto_setting', 'site', site, { on })
+  if (on) return rescan(site, g.me.userId, 'Đã bật Tự sửa')
+  revalidatePath(`/audit/${site}`)
   return { ok: 'Đã tắt Tự sửa. Những gì đã sửa vẫn giữ, muốn bỏ thì bấm Hoàn tác.' }
 }
 
@@ -164,22 +150,6 @@ export async function checkInstall(_prev: AuditState, fd: FormData): Promise<Aud
   const r = await checkInstalled(site)
   if (r === null) return { error: 'Không kết nối được tới web, thử lại sau' }
   return r ? { ok: 'Web đã cài gói nhận sửa đổi' } : { error: 'Web chưa cài gói (không thấy header x-seo-crm). Cần build và upload bản mới lên máy chủ.' }
-}
-
-/**
- * Báo web làm mới nhiều trang, từng trang một và nghỉ giữa các trang. Mỗi trang được ghé một lần nên web dựng lại trang đó ngay;
- * dựng lại nhiều trang cùng lúc làm máy chủ nhỏ và Supabase quá tải: có trang đọc dữ liệu lỗi, dựng ra bản 404 hoặc không có thẻ
- * (đã xảy ra với xemtarot ngày 18/12). Dừng khi gần hết thời gian của trang (60 giây); trang chưa làm xong tính vào "chưa làm mới".
- */
-async function pushMany(site: string, paths: string[]): Promise<number> {
-  const deadline = Date.now() + 45_000
-  let notDone = 0
-  for (let i = 0; i < paths.length; i++) {
-    if (Date.now() > deadline) { notDone += paths.length - i; break }
-    if (!(await pushRevalidate(site, paths[i]))) notDone++
-    await new Promise(r => setTimeout(r, 700))
-  }
-  return notDone
 }
 
 /** Câu báo số trang web chưa nhận lệnh làm mới (các trang đó vẫn được sửa, web tự cập nhật sau tối đa 1 giờ). */

@@ -18,7 +18,7 @@ import { IssueRows } from '../../IssueRows'
 import { BatchFixButton, ScanButton } from '../../forms'
 import { WAY_CHIP } from '../../way-style'
 
-export const maxDuration = 60
+export const maxDuration = 120   // một lượt Tự sửa trên web thật gồm vài lần quét và báo web làm mới (thay đổi 028)
 
 const SEV: Record<IssueSeverity, { label: string; cls: string }> = {
   high: { label: 'High', cls: 'bg-bad/15 text-bad' },

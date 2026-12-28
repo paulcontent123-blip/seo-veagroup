@@ -69,10 +69,11 @@ export function FixForm({ site, path, code, before, after }: { site: string; pat
   )
 }
 
-export function AutoFixToggle({ on }: { on: boolean }) {
+export function AutoFixToggle({ on, site }: { on: boolean; site: string }) {
   const [, action, pending] = useActionState<AuditState, FormData>(notify(setAutoFix), null)
   return (
     <form action={action}>
+      <input type="hidden" name="site" value={site} />
       <input type="hidden" name="on" value={on ? '0' : '1'} />
       <button disabled={pending} className={on ? btn : primary}>{pending ? 'Đang chạy…' : on ? 'Tắt Tự sửa' : 'Bật Tự sửa'}</button>
     </form>

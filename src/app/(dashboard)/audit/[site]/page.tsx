@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation'
 import { Panel } from '@/components/ui'
 import { getRepo } from '@/lib/repo'
 import { type AppliedRow, loadApplied } from '@/lib/seo/applied'
+import { autoKeyFor, parseAutoSetting, previewAutoFixes } from '@/lib/seo/autorun'
 import { BATCH_CAP, planBatch } from '@/lib/seo/batch'
 import { FIX_LABEL, fixModeOf, isFixableSite } from '@/lib/seo/fixes'
 import { countBySeverity, findIssues, ISSUE_LABEL, type Issue, type IssueSeverity } from '@/lib/seo/rules'
@@ -11,12 +12,13 @@ import { loadTracking } from '@/lib/seo/tracking-io'
 import { FIX_WAY_HELP, FIX_WAY_SHORT, fixWayOf, type FixWay } from '@/lib/seo/tracking'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
+import { AutoFixPanel } from '../AutoFixPanel'
 import { TrackingPanel } from '../TrackingPanel'
 import { WAY_CHIP } from '../way-style'
-import { AutoFixToggle, BatchFixButton, CheckInstallButton, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
+import { BatchFixButton, CheckInstallButton, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
 import { fmtDateTime } from '@/lib/format'
 
-export const maxDuration = 60
+export const maxDuration = 120   // một lượt Tự sửa trên web thật gồm vài lần quét và báo web làm mới (thay đổi 028)
 
 type SP = Promise<Record<string, string | string[] | undefined>>
 const SEV: Record<IssueSeverity, { label: string; cls: string }> = {
@@ -40,14 +42,14 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const canFix = isFixableSite(site)   // web đã cài gói nhận sửa đổi
 
   const sb = await createClient()
-  const [me, scans, audit, overrides, autoSetting, tracking] = await Promise.all([
+  const [me, scans, audit, overrides, autoRow, tracking] = await Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site),
     canFix ? loadApplied(sb, site).then(data => ({ data })) : Promise.resolve({ data: [] as AppliedRow[] }),
-    isDemo ? sb.from('app_settings').select('value').eq('key', 'seo_auto_fix_demo').maybeSingle() : Promise.resolve({ data: null }),
+    canFix ? sb.from('app_settings').select('value').eq('key', autoKeyFor(site)).maybeSingle() : Promise.resolve({ data: null }),
     loadTracking(sb, site),
   ])
   const isAdmin = me?.role === 'admin'
-  const autoOn = !!(autoSetting.data?.value as { enabledAt?: string | null } | undefined)?.enabledAt
+  const autoSetting = parseAutoSetting(autoRow.data?.value)
   const pages = audit.rows.map(r => r.page)
   const issues = findIssues(pages, audit.siteChecks.get(site))
   const counts = countBySeverity(issues)
@@ -111,15 +113,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
       {scan?.status === 'failed' && <p className="rounded-lg border border-bad/30 bg-bad/10 px-4 py-2 text-sm text-bad">Lần quét gần nhất thất bại: {scan.error}</p>}
       {scan && scan.notes.length > 0 && <p className="text-xs text-muted">Ghi chú khi quét: {scan.notes.join(' · ')}</p>}
 
-      {isDemo && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-line bg-card px-4 py-3 text-xs">
-          <p className="min-w-0 flex-1 basis-72">
-            <b className="text-[13px]">Tự sửa: <span className={autoOn ? 'text-ok' : 'text-muted'}>{autoOn ? 'đang bật' : 'đang tắt'}</span></b>
-            <span className="block text-muted">Khi bật, mỗi lần quét hệ thống tự thêm canonical còn thiếu và thẻ chia sẻ. Các lỗi khác (noindex, canonical trỏ nơi khác…) vẫn chờ bạn bấm Sửa.</span>
-          </p>
-          {isAdmin && <AutoFixToggle on={autoOn} />}
-        </div>
-      )}
+      {canFix && <AutoFixPanel site={site} isDemo={isDemo} isAdmin={isAdmin} setting={autoSetting} preview={autoSetting.enabledAt ? null : previewAutoFixes(site, issues, applied, new Date().toISOString())} />}
 
       {canFix && applied.length > 0 && (
         <details open={applied.length <= 2} className="group rounded-xl border border-line bg-card">
@@ -214,7 +208,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
                             </div>
                           ) : <span className="text-xs text-muted">–</span>}
                         </td>
-                        <td className="px-4 py-2.5 text-right"><Link href={to} className="whitespace-nowrap text-xs text-accent hover:underline">Chi tiết ›</Link></td>
+                        <td className="px-4 py-2.5 text-end"><Link href={to} className="whitespace-nowrap text-xs text-accent hover:underline">Chi tiết ›</Link></td>
                       </tr>
                     )
                   })}
