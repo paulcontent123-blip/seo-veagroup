@@ -3,7 +3,7 @@ import type { AuditItem } from '../audit/issues'
 import { DETAIL_HEADER, detailRows, filterAudit, SUMMARY_HEADER, summaryRows } from '../audit/report'
 
 const item = (hostname: string, level: 'high' | 'medium', kind: 'data' | 'seo', fixMode: 'click' | 'input' | null = null): AuditItem => ({
-  hostname, level, kind, fixMode, topic: 't', title: 'Lỗi', detail: 'd', fix: null, evidence: ['/a', '/b'],
+  hostname, level, kind, fixMode, topic: 't', title: 'Lỗi', detail: 'd', fix: null, evidence: ['/a', '/b'], pages: 2,
   asOf: '2026-12-11', fromAlert: false, beforeOutage: false,
 })
 const items = [item('a.vn', 'medium', 'seo', 'click'), item('b.vn', 'high', 'data'), item('a.vn', 'high', 'data')]

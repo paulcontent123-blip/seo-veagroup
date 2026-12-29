@@ -2,7 +2,7 @@
 // Hàm thuần: trang Audit, chi tiết domain, bảng Domains và báo cáo cùng gọi nên số luôn khớp.
 import { buildSeoActions, type SeoAction, type SeoActionKey } from '../rules/seo-actions'
 import { fixModeOf, type FixMode } from '../seo/fixes'
-import { HOW_TO, ISSUE_LABEL, type Issue, type IssueCode } from '../seo/rules'
+import { HOW_TO, ISSUE_LABEL, SITE_CODES, type Issue, type IssueCode } from '../seo/rules'
 import type { AlertRow, Severity } from '../types'
 import { connectionOf, type DomainRow } from '../views'
 
@@ -21,6 +21,8 @@ export interface AuditItem {
   fix: string | null
   /** Lỗi bị gộp vào dòng này và các trang bị ảnh hưởng. */
   evidence: string[]
+  /** Số trang bị lỗi quét, đếm đủ (`evidence` bị cắt bớt). null: lỗi chung của cả web, hoặc không phải lỗi quét. */
+  pages: number | null
   /** Thời điểm của số liệu làm căn cứ (lần quét, ngày phát hiện, ngày cuối có dữ liệu). */
   asOf: string | null
   /** Sửa được từ dashboard trên web đã cài gói: 'click' bấm Sửa, 'input' nhập nội dung rồi Áp dụng, null = không (thay đổi 016). */
@@ -70,7 +72,7 @@ export function collectAudit({ rows, alerts, scans, dataEnd }: AuditInput): Audi
 function forDomain(row: DomainRow, alerts: AlertRow[], scan: { issues: Issue[]; scannedAt: string | null } | undefined, dataEnd: string): AuditItem[] {
   const hostname = row.domain.hostname
   const items = new Map<string, AuditItem>()
-  const base = { hostname, evidence: [] as string[], fixMode: null as FixMode | null, beforeOutage: false, fromAlert: false }
+  const base = { hostname, evidence: [] as string[], pages: null as number | null, fixMode: null as FixMode | null, beforeOutage: false, fromAlert: false }
 
   for (const a of alerts) {
     const t = ALERT_TOPIC[a.type] ?? { topic: a.type, title: a.type, fix: '' }
@@ -123,6 +125,7 @@ function forDomain(row: DomainRow, alerts: AlertRow[], scan: { issues: Issue[]; 
       detail: paths.length > 1 ? `${paths.length} trang. Ví dụ: ${list[0].message}` : list[0].message,
       fix: HOW_TO[code] ?? null,
       evidence: paths.length > MAX_PATHS ? [...paths.slice(0, MAX_PATHS), `và ${paths.length - MAX_PATHS} trang khác`] : paths,
+      pages: SITE_CODES.has(code) ? null : paths.length,
       asOf: scan!.scannedAt, fixMode: fixModeOf(hostname, code), beforeOutage: !!down,
     })
   }
