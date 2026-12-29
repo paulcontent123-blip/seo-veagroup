@@ -175,6 +175,80 @@ describe('runAutoCycle', () => {
     expect(r.state.reverted).toHaveLength(0)
   })
 
+  const broken = () => rig({ before: missing(2), after: [issue('http_error', '/p1')] })
+  const fail = async (): Promise<never> => { throw new Error('mất kết nối') }
+
+  it('hoàn tác lỗi: vẫn tắt công tắc, vẫn ghi nhật ký, không báo đã hoàn tác', async () => {
+    const r = broken()
+    r.store.revert = fail
+    const out = await runAutoCycle(SITE, r.deps, r.store)
+    expect(out).toMatchObject({ unsafe: true, error: expect.stringContaining('CHƯA hoàn tác được 2 sửa đổi') })
+    expect(out).not.toHaveProperty('reverted')
+    expect(r.state.setting.enabledAt).toBeNull()
+    expect(r.state.saved).toMatchObject({ reverted: false, fixed: 2 })
+    expect(r.state.audits).toEqual(['seo.auto_batch', 'seo.auto_revert_failed'])
+  })
+
+  it('tắt công tắc lỗi: vẫn hoàn tác và ghi nhật ký, không báo đã tắt', async () => {
+    const r = broken()
+    r.store.saveSetting = fail
+    const out = await runAutoCycle(SITE, r.deps, r.store)
+    expect(out).toMatchObject({ unsafe: true, error: expect.stringContaining('CHƯA tắt được Tự sửa') })
+    expect(out).not.toHaveProperty('reverted')
+    expect(r.state.reverted).toHaveLength(2)
+    expect(r.state.audits).toEqual(['seo.auto_batch', 'seo.auto_revert'])
+  })
+
+  it('cả hai lỗi: nói đủ hai việc chưa xong', async () => {
+    const r = broken()
+    r.store.revert = fail
+    r.store.saveSetting = fail
+    const out = await runAutoCycle(SITE, r.deps, r.store)
+    expect((out as { error: string }).error).toMatch(/CHƯA hoàn tác.*CHƯA tắt/)
+  })
+
+  it('câu lỗi giữ đủ hai việc chưa xong trong 200 ký tự đầu dù lỗi database dài', async () => {
+    const r = broken()
+    const long = async (): Promise<never> => { throw new Error('x'.repeat(300)) }
+    r.store.revert = long
+    r.store.saveSetting = long
+    const head = ((await runAutoCycle(SITE, r.deps, r.store)) as { error: string }).error.slice(0, 200)
+    expect(head).toMatch(/CHƯA hoàn tác.*CHƯA tắt.*bấm Tắt/)
+  })
+
+  it('quét lại hoặc đọc lỗi bị ném sau khi đã sửa: vẫn hoàn tác và tắt', async () => {
+    for (const step of ['scan', 'issues'] as const) {
+      const r = rig({ before: missing(2), after: [] })
+      const real = r.deps[step] as (s: string) => Promise<never>
+      let calls = 0
+      r.deps[step] = (async (s: string) => (++calls === 2 ? fail() : real(s))) as never
+      expect(await runAutoCycle(SITE, r.deps, r.store), step).toMatchObject({ reverted: true })
+      expect(r.state.reverted, step).toHaveLength(2)
+      expect(r.state.setting.enabledAt, step).toBeNull()
+    }
+  })
+
+  it('báo web làm mới hoặc ghi nhật ký bị ném: vẫn quét lại và kiểm an toàn', async () => {
+    const r = rig({ before: missing(2), after: [] })
+    r.deps.push = fail
+    r.store.audit = fail
+    expect(await runAutoCycle(SITE, r.deps, r.store)).toMatchObject({ fixed: 2, note: expect.stringContaining('2 trang web chưa làm mới') })
+    expect(r.state.scans).toBe(2)
+  })
+
+  it('không đọc được cài đặt: trả lỗi, không sửa gì', async () => {
+    const r = rig({ before: missing(2) })
+    r.store.getSetting = fail
+    expect(await runAutoCycle(SITE, r.deps, r.store)).toMatchObject({ error: expect.stringContaining('Không đọc được cài đặt') })
+    expect(r.state.inserted).toHaveLength(0)
+  })
+
+  it('sửa được nhưng không ghi được kết quả lượt: vẫn trả số đã sửa, kèm ghi chú', async () => {
+    const r = rig({ before: missing(2), after: [] })
+    r.store.saveSetting = fail
+    expect(await runAutoCycle(SITE, r.deps, r.store)).toMatchObject({ fixed: 2, note: expect.stringContaining('Chưa ghi được') })
+  })
+
   it('site mẫu: không kiểm gói, không báo web làm mới', async () => {
     const issues = [{ ...issue('canonical_missing', '/demo-site/gioi-thieu'), url: 'http://localhost:3000/demo-site/gioi-thieu' }]
     const r = rig({ before: issues, after: [], installed: false })

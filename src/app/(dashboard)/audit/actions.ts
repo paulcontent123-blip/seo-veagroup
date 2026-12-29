@@ -2,6 +2,7 @@
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { createClient } from '@/lib/supabase/server'
+import { replaceOverride } from '@/lib/seo/apply'
 import { autoKeyFor, parseAutoSetting } from '@/lib/seo/autorun'
 import { runWithAuto } from '@/lib/seo/autorun-io'
 import { planBatch } from '@/lib/seo/batch'
@@ -76,16 +77,9 @@ export async function applyFix(_prev: AuditState, fd: FormData): Promise<AuditSt
 
 /** Một bản đang áp dụng cho mỗi (trang, trường): đóng bản cũ, giữ "original" là giá trị gốc thật của web, rồi quét lại. */
 async function save(userId: string, site: string, path: string, field: string, value: string, original: string | null): Promise<AuditState> {
-  const sb = await createClient()
-  const { data: prev } = await sb.from('seo_overrides').update({ status: 'reverted', reverted_at: new Date().toISOString() })
-    .eq('site', site).eq('path', path).eq('field', field).eq('status', 'applied').select('original')
-  const { data, error } = await sb.from('seo_overrides').insert({
-    site, path, field, value, original: prev?.length ? prev[0].original : original, applied_by: userId,
-  }).select('id').single()
-  if (error || !data) {
-    return { error: /check constraint/i.test(error?.message ?? '') ? 'Database chưa nhận loại sửa này. Cần chạy file SQL 20261215000001_seo_fixes.sql.' : error?.message ?? 'Không áp dụng được' }
-  }
-  await writeAuditLog(userId, 'seo.apply', 'override', data.id, { site, path, field, value })
+  const done = await replaceOverride(await createClient(), { site, path, field, value, original, userId })
+  if ('error' in done) return { error: done.error }
+  await writeAuditLog(userId, 'seo.apply', 'override', done.id, { site, path, field, value })
   await pushRevalidate(site, path)   // web thật dựng sẵn trang: báo làm mới ngay để quét lại thấy bản mới
   return rescan(site, userId, 'Đã sửa')
 }
@@ -94,7 +88,8 @@ async function save(userId: string, site: string, path: string, field: string, v
 async function rescan(site: string, userId: string, done: string): Promise<AuditState> {
   const out = await runWithAuto(await createClient(), site, userId)
   revalidatePath(`/audit/${site}`); revalidatePath('/audit'); revalidatePath('/audit/[site]/[code]', 'page'); revalidatePath('/audit/[site]/trang', 'page')
-  if ('error' in out) return { ok: `${done}. Chưa quét lại được (${out.error}), hãy bấm Quét lại.` }
+  if ('error' in out && out.unsafe) return { error: `${done}. ${out.error}` }
+  if ('error' in out) return { ok: `${done}. Chưa kiểm lại xong (${out.error}), hãy bấm Quét lại.` }
   if (out.reverted) return { error: `${done}, nhưng Tự sửa đã hoàn tác đợt vừa sửa và tự tắt. ${out.note ?? ''}`.trim() }
   return { ok: `${done} và đã quét lại${out.fixed ? `, tự sửa thêm ${out.fixed} trang` : ''}.${site === DEMO_SITE ? '' : ' Web thật nhớ tạm tối đa 1 phút; nếu lỗi còn, đợi chút rồi bấm Quét lại.'}${out.note ? ` ${out.note}.` : ''}` }
 }

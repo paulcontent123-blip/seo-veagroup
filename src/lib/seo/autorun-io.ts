@@ -13,11 +13,13 @@ const PUSH_BUDGET_MS = 20_000
 export function dbAutoStore(sb: SupabaseClient, userId: string | null): AutoStore {
   return {
     async getSetting(site) {
-      const { data } = await sb.from('app_settings').select('value').eq('key', autoKeyFor(site)).maybeSingle()
+      const { data, error } = await sb.from('app_settings').select('value').eq('key', autoKeyFor(site)).maybeSingle()
+      if (error) throw new Error(error.message)
       return parseAutoSetting(data?.value)
     },
     async saveSetting(site, s) {
-      await sb.from('app_settings').upsert({ key: autoKeyFor(site), value: s }, { onConflict: 'key' })
+      const { error } = await sb.from('app_settings').upsert({ key: autoKeyFor(site), value: s }, { onConflict: 'key' })
+      if (error) throw new Error(error.message)
     },
     async history(site): Promise<OverrideHistory[]> {
       const { data, error } = await sb.from('seo_overrides').select('path, field, status, reverted_at').eq('site', site)
@@ -34,7 +36,13 @@ export function dbAutoStore(sb: SupabaseClient, userId: string | null): AutoStor
       return plain.error ? { error: plain.error.message } : ((plain.data ?? []) as { id: string; path: string }[])
     },
     async revert(ids) {
-      await sb.from('seo_overrides').update({ status: 'reverted', reverted_at: new Date().toISOString() }).in('id', ids).eq('status', 'applied')
+      const done = await sb.from('seo_overrides').update({ status: 'reverted', reverted_at: new Date().toISOString() }).in('id', ids).eq('status', 'applied').select('id')
+      if (done.error) throw new Error(done.error.message)
+      if ((done.data?.length ?? 0) >= ids.length) return
+      // Ít dòng hơn: hoặc có bản đã được người hoàn tác trước, hoặc database lặng lẽ không cho ghi. Đọc lại để chắc.
+      const left = await sb.from('seo_overrides').select('id').in('id', ids).eq('status', 'applied')
+      if (left.error) throw new Error(left.error.message)
+      if (left.data?.length) throw new Error(`còn ${left.data.length} bản vẫn đang áp dụng`)
     },
     async audit(action, entityId, diff) {
       await writeAuditLog(userId, action, 'batch', entityId, diff)

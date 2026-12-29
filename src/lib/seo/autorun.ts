@@ -67,6 +67,7 @@ export function previewAutoFixes(site: string, issues: Pick<Issue, 'code' | 'pat
 
 export interface AutoStore {
   getSetting(site: string): Promise<AutoSetting>
+  /** `saveSetting` và `revert` phải ném lỗi khi database không ghi được. */
   saveSetting(site: string, s: AutoSetting): Promise<void>
   history(site: string): Promise<OverrideHistory[]>
   /** Ghi các bản sửa của một đợt; trả id và đường dẫn đã ghi. */
@@ -85,7 +86,14 @@ export interface AutoDeps {
   now(): number
 }
 
-export type AutoCycleResult = { pages: number; fixed: number; reverted?: boolean; note?: string } | { error: string }
+/** `unsafe`: chặn an toàn đã kích hoạt nhưng hoàn tác hoặc tắt công tắc chưa xong, cần người xử lý. */
+export type AutoCycleResult = { pages: number; fixed: number; reverted?: boolean; note?: string } | { error: string; unsafe?: boolean }
+
+const messageOf = (e: unknown) => (e instanceof Error ? e.message : String(e))
+/** Chạy một bước, trả câu lỗi thay vì ném để các bước sau vẫn chạy. */
+const attempt = async (step: () => Promise<unknown>): Promise<string | null> => {
+  try { await step(); return null } catch (e) { return messageOf(e) }
+}
 
 /**
  * Một lượt: quét, nếu Tự sửa đang bật thì sửa tối đa AUTO_RUN_CAP trang, quét lại, kiểm an toàn.
@@ -95,12 +103,18 @@ export async function runAutoCycle(site: string, deps: AutoDeps, store: AutoStor
   const t0 = deps.now()
   const first = await deps.scan(site)
   if ('error' in first) return first
-  const setting = await store.getSetting(site)
+  let setting: AutoSetting
+  try { setting = await store.getSetting(site) } catch (e) { return { error: `Không đọc được cài đặt Tự sửa nên không tự sửa: ${messageOf(e)}` } }
   if (!setting.enabledAt) return { pages: first.pages, fixed: 0 }
 
   const record = (run: Omit<LastRun, 'at'>, extra: Partial<AutoSetting> = {}) =>
-    store.saveSetting(site, { ...setting, ...extra, lastRun: { at: new Date(deps.now()).toISOString(), ...run } })
-  const skip = async (why: string): Promise<AutoCycleResult> => { await record({ fixed: 0, skipped: why }); return { pages: first.pages, fixed: 0, note: why } }
+    attempt(() => store.saveSetting(site, { ...setting, ...extra, lastRun: { at: new Date(deps.now()).toISOString(), ...run } }))
+  const unsaved = (err: string | null) => (err ? `Chưa ghi được kết quả lượt Tự sửa (${err})` : '')
+  const noted = (...parts: string[]) => { const note = parts.filter(Boolean).join('. '); return note ? { note } : {} }
+  const skip = async (why: string): Promise<AutoCycleResult> => {
+    const err = await record({ fixed: 0, skipped: why })
+    return { pages: first.pages, fixed: 0, ...noted(why, unsaved(err)) }
+  }
 
   if (site !== DEMO) {
     const inst = await deps.installed(site)
@@ -110,30 +124,57 @@ export async function runAutoCycle(site: string, deps: AutoDeps, store: AutoStor
 
   const [before, history] = await Promise.all([deps.issues(site), store.history(site)])
   const { take, remaining } = capAutoFixes(autoFixes(before, history, setting.enabledAt).filter(f => pathAllowed(site, f.path)))
-  if (!take.length) { await record({ fixed: 0, remaining: 0 }); return { pages: first.pages, fixed: 0 } }
+  if (!take.length) return { pages: first.pages, fixed: 0, ...noted(unsaved(await record({ fixed: 0, remaining: 0 }))) }
 
   const batchId = crypto.randomUUID()
   const ins = await store.insertFixes(site, take, batchId)
   if ('error' in ins) return { error: ins.error }
   const ids = ins.map(r => r.id)
   const paths = [...new Set(ins.map(r => r.path))]
-  await store.audit('seo.auto_batch', batchId, { site, count: ins.length, paths, ids })
-  const notRefreshed = site === DEMO ? 0 : await deps.push(site, paths)
+  // Từ đây bản sửa đã nằm trong DB: không bước nào được ném ra ngoài mà bỏ qua chặn an toàn.
+  const batchLogError = await attempt(() => store.audit('seo.auto_batch', batchId, { site, count: ins.length, paths, ids }))
+  let notRefreshed = 0
+  if (site !== DEMO && await attempt(async () => { notRefreshed = await deps.push(site, paths) })) notRefreshed = paths.length
 
-  const again = await deps.scan(site)
-  const check: Regression = 'error' in again
-    ? { regressed: true, reason: `Quét lại sau khi sửa thất bại: ${again.error}`, paths }
-    : detectRegression(before, await deps.issues(site), paths)
-
-  if (check.regressed) {
-    await store.revert(ids)
-    if (site !== DEMO) await deps.push(site, paths)
-    await store.audit('seo.auto_revert', batchId, { site, reason: check.reason, paths: check.paths, count: ids.length })
-    await record({ fixed: 0, reverted: true, reason: check.reason, paths: check.paths }, { enabledAt: null })
-    const last = await deps.scan(site).catch(() => null)   // quét lại để trạng thái khớp với web sau khi hoàn tác; lỗi ở đây không đổi kết luận
-    return { pages: last && !('error' in last) ? last.pages : first.pages, fixed: 0, reverted: true, note: check.reason }
+  let again: Awaited<ReturnType<AutoDeps['scan']>>
+  let check: Regression
+  try {
+    again = await deps.scan(site)
+    check = 'error' in again
+      ? { regressed: true, reason: `Quét lại sau khi sửa thất bại: ${again.error}`, paths }
+      : detectRegression(before, await deps.issues(site), paths)
+  } catch (e) {
+    again = { error: messageOf(e) }
+    check = { regressed: true, reason: `Không kiểm được trang sau khi sửa: ${again.error}`, paths }
   }
 
-  await record({ fixed: ids.length, remaining, paths, ...(notRefreshed ? { notRefreshed } : {}) })
-  return { pages: 'error' in again ? first.pages : again.pages, fixed: ids.length, ...(notRefreshed ? { note: `${notRefreshed} trang web chưa làm mới được, web sẽ tự cập nhật trong tối đa 1 giờ` } : {}) }
+  if (check.regressed) {
+    const revertError = await attempt(() => store.revert(ids))
+    let stale = 0
+    if (site !== DEMO) await attempt(async () => { stale = await deps.push(site, paths) })
+    // Chỉ ghi `reverted` khi đã hoàn tác thật: trang audit dựa vào cờ này để báo "đã hoàn tác và tự tắt".
+    const offError = await record({ fixed: revertError ? ids.length : 0, reverted: !revertError, reason: check.reason, paths: check.paths }, { enabledAt: null })
+    const logError = await attempt(() => store.audit(revertError ? 'seo.auto_revert_failed' : 'seo.auto_revert', batchId,
+      { site, reason: check.reason, paths: check.paths, count: ids.length, reverted: !revertError, disabled: !offError }))
+    const last = await deps.scan(site).catch(() => null)   // quét lại để trạng thái khớp với web sau khi hoàn tác; lỗi ở đây không đổi kết luận
+    const unlogged = logError ? `Chưa ghi được nhật ký (${logError})` : ''
+    if (revertError || offError) {
+      // Trạng thái và việc cần làm đứng đầu: lịch quét chỉ giữ 200 ký tự đầu của câu lỗi.
+      const state = [
+        revertError ? `CHƯA hoàn tác được ${ids.length} sửa đổi` : `đã hoàn tác ${ids.length} sửa đổi`,
+        offError ? 'CHƯA tắt được Tự sửa' : 'đã tắt Tự sửa',
+      ].join('; ')
+      const todo = [revertError && 'hoàn tác trong mục "Đang áp dụng"', offError && 'bấm Tắt'].filter(Boolean).join(', ')
+      const causes = [...new Set([revertError, offError].filter(Boolean))].join('; ')
+      return { error: [`Chặn an toàn chưa xong: ${state}`, `Cần xử lý tay: ${todo}`, `Lý do chặn: ${check.reason}`, `Lỗi database: ${causes}`, unlogged].filter(Boolean).join('. '), unsafe: true }
+    }
+    const lag = stale ? `${stale} trang web chưa làm mới được sau khi hoàn tác, web sẽ tự cập nhật trong tối đa 1 giờ` : ''
+    return { pages: last && !('error' in last) ? last.pages : first.pages, fixed: 0, reverted: true, ...noted(check.reason, lag, unlogged) }
+  }
+
+  const saveError = await record({ fixed: ids.length, remaining, paths, ...(notRefreshed ? { notRefreshed } : {}) })
+  return {
+    pages: 'error' in again ? first.pages : again.pages, fixed: ids.length,
+    ...noted(notRefreshed ? `${notRefreshed} trang web chưa làm mới được, web sẽ tự cập nhật trong tối đa 1 giờ` : '', unsaved(saveError), batchLogError ? `Chưa ghi được nhật ký (${batchLogError})` : ''),
+  }
 }

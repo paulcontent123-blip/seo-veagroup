@@ -9,5 +9,7 @@ export async function loadApplied(sb: SupabaseClient, site: string): Promise<App
   const q = (c: string) => sb.from('seo_overrides').select(c).eq('site', site).eq('status', 'applied').order('applied_at', { ascending: false })
   const withBatch = await q(`${cols}, batch_id`)
   if (!withBatch.error) return (withBatch.data ?? []) as unknown as AppliedRow[]
-  return ((await q(cols)).data ?? []) as unknown as AppliedRow[]
+  const plain = await q(cols)
+  if (plain.error) throw new Error(`Không đọc được danh sách sửa đổi đang áp dụng: ${plain.error.message}`)
+  return (plain.data ?? []) as unknown as AppliedRow[]
 }
