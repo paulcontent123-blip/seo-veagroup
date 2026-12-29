@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { AUTO_CODES } from '../seo/auto'
 import { ISSUE_LABEL, type Issue, type IssueCode } from '../seo/rules'
 import type { SiteChecks } from '../seo/site-checks'
-import { attributeFixes, diffIssues, fixWayOf, percentFixed, siteKnownFor, summarize, type Observed, type TrackRow } from '../seo/tracking'
+import { attributeFixes, diffIssues, fixWayOf, googleReread, percentFixed, siteKnownFor, summarize, type Observed, type TrackRow } from '../seo/tracking'
 
 const T1 = '2026-12-20T05:00:00Z'
 const T2 = '2026-12-23T05:00:00Z'
@@ -145,7 +145,19 @@ describe('fixWayOf: phân lỗi vào 3 cách sửa', () => {
   })
   it('tiêu đề, mô tả, noindex là cách 2; H1, ảnh, robots là cách 3', () => {
     for (const c of ['title_missing', 'desc_length', 'noindex', 'canonical_other_host']) expect(fixWayOf(c)).toBe(2)
-    for (const c of ['h1_missing', 'img_alt', 'robots_blocks', 'jsonld_missing']) expect(fixWayOf(c)).toBe(3)
+    for (const c of ['h1_missing', 'img_alt', 'robots_blocks', 'jsonld_missing', 'not_indexed', 'google_canonical_diff', 'keyword_cannibal']) expect(fixWayOf(c)).toBe(3)
+  })
+})
+
+describe('googleReread: Google đã đọc lại chưa', () => {
+  const fixed = { code: 'title_missing', status: 'fixed' as const, fixedAt: T2 }
+  it('đọc sau lúc sửa thì có ngày; đọc trước, đúng lúc hoặc chưa đọc thì còn chờ', () => {
+    expect(googleReread(fixed, T3)).toEqual({ readAt: T3 })
+    for (const at of [T1, T2, null, undefined]) expect(googleReread(fixed, at)).toEqual({ readAt: null })
+  })
+  it('lỗi còn mở hoặc lỗi chung của web thì không áp dụng', () => {
+    expect(googleReread({ ...fixed, status: 'open', fixedAt: null }, T3)).toBeNull()
+    expect(googleReread({ ...fixed, code: 'ssl_invalid' }, T3)).toBeNull()
   })
 })
 

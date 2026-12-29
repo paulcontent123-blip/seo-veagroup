@@ -1,7 +1,8 @@
 // Nguồn dữ liệu thật: Search Console + GA4. Cùng dạng đầu ra với MockProvider.
+import { z } from 'zod'
 import { ga4Daily, gscQuery, type GoogleClient } from '../google/api'
 import type { Ga4Day, GscDay, GscQueryRow } from '../types'
-import type { DataProvider } from './types'
+import type { DataProvider, GscPageQueryRow } from './types'
 
 export interface LiveSources {
   /** hostname → property GSC mà service account ĐỌC ĐƯỢC. */
@@ -11,6 +12,9 @@ export interface LiveSources {
 }
 
 const round = (n: number, d: number) => Math.round(n * 10 ** d) / 10 ** d
+
+const count = z.number().finite().nonnegative()
+const pageQueryRows = z.array(z.object({ keys: z.tuple([z.string(), z.string()]), clicks: count, impressions: count, ctr: count, position: count }))
 
 export function createLiveProvider(client: GoogleClient, sources: LiveSources): DataProvider {
   return {
@@ -38,6 +42,27 @@ export function createLiveProvider(client: GoogleClient, sources: LiveSources): 
       }
       // Giữ top N từ khóa mỗi ngày (theo clicks rồi impressions).
       return [...perDay.values()].flatMap(rows => rows.sort((a, b) => b.clicks - a.clicks || b.impressions - a.impressions).slice(0, limit))
+    },
+
+    async fetchGscPageQueries(hostname, from, to): Promise<GscPageQueryRow[] | null> {
+      const site = sources.gscSite.get(hostname)
+      if (!site) return null
+      // Sai dạng thì ném lỗi, để không xóa nhầm số đã lưu.
+      const rows = pageQueryRows.parse(await gscQuery(client, site, from, to, ['query', 'page']))
+      const out = new Map<string, GscPageQueryRow>()
+      for (const r of rows) {
+        const [rawQuery, page] = r.keys
+        if (page.length > 2000) continue // quá dài cho khóa chính; cắt bớt thì thành địa chỉ khác
+        const query = rawQuery.slice(0, 500)
+        const key = JSON.stringify([page, query])
+        if (out.has(key)) continue
+        const impressions = Math.round(r.impressions)
+        out.set(key, {
+          page, query, impressions, clicks: Math.min(Math.round(r.clicks), impressions),
+          ctr: round(Math.min(1, r.ctr), 6), position: round(r.position, 2),
+        })
+      }
+      return [...out.values()]
     },
 
     async fetchGa4Daily(hostname, from, to): Promise<Ga4Day[]> {

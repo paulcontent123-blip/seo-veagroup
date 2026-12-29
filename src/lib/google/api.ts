@@ -1,25 +1,33 @@
 // Gọi Search Console API, Analytics Data API và Analytics Admin API (chỉ đọc).
+import { z } from 'zod'
 import type { FetchImpl } from './auth'
 
 const GSC = 'https://www.googleapis.com/webmasters/v3'
 const GA_DATA = 'https://analyticsdata.googleapis.com/v1beta'
 const GA_ADMIN = 'https://analyticsadmin.googleapis.com/v1beta'
+const INSPECT = 'https://searchconsole.googleapis.com/v1/urlInspection/index:inspect'
+/** Một lượt hỏi index chờ tối đa bấy lâu, để bước hỏi không vượt ngân sách thời gian quá xa. */
+export const INSPECT_TIMEOUT_MS = 15_000
 
 export interface GoogleClient { token: string; fetchImpl?: FetchImpl }
 
-async function call<T>(c: GoogleClient, url: string, body?: object): Promise<T> {
+export class GoogleApiError extends Error {
+  constructor(readonly status: number, message: string) { super(`Google API ${status}: ${message}`) }
+}
+
+async function call<T>(c: GoogleClient, url: string, body?: object, { attempts = 3, timeoutMs = 30_000 } = {}): Promise<T> {
   const f = c.fetchImpl ?? fetch
   for (let attempt = 1; ; attempt++) {
     const res = await f(url, {
-      method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(30_000),
+      method: body ? 'POST' : 'GET', signal: AbortSignal.timeout(timeoutMs),
       headers: { authorization: `Bearer ${c.token}`, ...(body ? { 'content-type': 'application/json' } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     })
     if (res.ok) return (await res.json()) as T
     // Quá hạn mức hoặc lỗi tạm thời: chờ rồi thử lại.
-    if ((res.status === 429 || res.status >= 500) && attempt < 3) { await new Promise(r => setTimeout(r, 1000 * attempt)); continue }
+    if ((res.status === 429 || res.status >= 500) && attempt < attempts) { await new Promise(r => setTimeout(r, 1000 * attempt)); continue }
     const err = (await res.json().catch(() => ({}))) as { error?: { message?: string } }
-    throw new Error(`Google API ${res.status}: ${(err.error?.message ?? 'lỗi không rõ').slice(0, 200)}`)
+    throw new GoogleApiError(res.status, (err.error?.message ?? 'lỗi không rõ').slice(0, 200))
   }
 }
 
@@ -42,6 +50,38 @@ export async function gscQuery(c: GoogleClient, siteUrl: string, startDate: stri
     if ((r.rows?.length ?? 0) < size) break
   }
   return out
+}
+
+const inspectSchema = z.object({
+  inspectionResult: z.object({
+    indexStatusResult: z.object({
+      verdict: z.enum(['PASS', 'PARTIAL', 'FAIL', 'NEUTRAL']),
+      coverageState: z.string().max(500).optional(),
+      googleCanonical: z.string().max(2000).optional(),
+      userCanonical: z.string().max(2000).optional(),
+      lastCrawlTime: z.string().datetime({ offset: true }).optional(),
+    }),
+  }),
+})
+
+export interface IndexResult {
+  verdict: string; coverageState: string | null; googleCanonical: string | null
+  userCanonical: string | null; lastCrawlTime: string | null
+}
+
+/**
+ * Hỏi Google trạng thái index của một địa chỉ (URL Inspection API, chỉ đọc).
+ * Không tự thử lại: lần đồng bộ sau sẽ hỏi lại. Trả lời thiếu kết luận thì ném lỗi, không đoán là "chưa index".
+ */
+export async function inspectUrl(c: GoogleClient, siteUrl: string, url: string): Promise<IndexResult> {
+  const raw = await call<unknown>(c, INSPECT, { inspectionUrl: url, siteUrl, languageCode: 'vi' }, { attempts: 1, timeoutMs: INSPECT_TIMEOUT_MS })
+  const parsed = inspectSchema.safeParse(raw)
+  if (!parsed.success) throw new Error('Google trả kết quả index không đúng dạng')
+  const r = parsed.data.inspectionResult.indexStatusResult
+  return {
+    verdict: r.verdict, coverageState: r.coverageState ?? null, googleCanonical: r.googleCanonical ?? null,
+    userCanonical: r.userCanonical ?? null, lastCrawlTime: r.lastCrawlTime ?? null,
+  }
 }
 
 export const GA4_METRICS = ['sessions', 'totalUsers', 'newUsers', 'engagedSessions', 'engagementRate', 'averageSessionDuration'] as const

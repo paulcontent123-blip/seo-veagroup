@@ -24,6 +24,8 @@ export type SyncOutcome =
       domains: { ok: number; failed: number }; rowsUpserted: number; durationMs: number
       slowest: { hostname: string; ms: number }[]
       alerts: AlertCounts; errors: { hostname: string; error: string }[]
+      /** Lỗi lấy từ khóa theo trang; không làm đổi trạng thái đồng bộ. */
+      pageQueryErrors: { hostname: string; error: string }[]
     }
 
 async function upsertBatches(sb: SupabaseClient, table: string, rows: object[], onConflict: string) {
@@ -35,6 +37,26 @@ async function upsertBatches(sb: SupabaseClient, table: string, rows: object[], 
       if (error) throw new Error(`${table}: ${error.message}`)
     })
   }
+}
+
+/**
+ * Thay toàn bộ từ khóa theo trang của một web. Ghi dòng mới trước, xóa dòng cũ sau:
+ * lỗi giữa chừng thì không mất số cũ. Trả về số dòng đã ghi.
+ */
+export async function replacePageQueries(
+  sb: SupabaseClient, provider: DataProvider, domain: DomainRef, from: string, to: string, stamp: string,
+): Promise<number> {
+  const rows = await provider.fetchGscPageQueries(domain.hostname, from, to)
+  if (!rows) return 0
+  await upsertBatches(sb, 'gsc_page_queries', rows.map(r => ({
+    domain_id: domain.id, page: r.page, query: r.query, clicks: r.clicks, impressions: r.impressions,
+    ctr: r.ctr, position: r.position, source: provider.kind === 'mock' ? 'mock' : 'gsc', synced_at: stamp,
+  })), 'domain_id,page,query')
+  await withRetry(async () => {
+    const { error } = await sb.from('gsc_page_queries').delete().eq('domain_id', domain.id).lt('synced_at', stamp)
+    if (error) throw new Error(`gsc_page_queries: ${error.message}`)
+  })
+  return rows.length
 }
 
 /** Đồng bộ một lần (UC-21). `sb` phải là client service role. */
@@ -71,6 +93,7 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
   let rows = 0
   const errors: { hostname: string; error: string }[] = []
   let okCount = 0
+  const pageQueryErrors: { hostname: string; error: string }[] = []
   let alerts: AlertCounts = { opened: 0, updated: 0, resolved: 0, newCritical: [] }
   let fatal: string | null = null
   const timings: { hostname: string; ms: number }[] = []
@@ -131,9 +154,14 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
         okCount++
       } catch (e) {
         errors.push({ hostname: d.hostname, error: e instanceof Error ? e.message : String(e) })
-      } finally {
-        timings.push({ hostname: d.hostname, ms: Date.now() - t0 })
       }
+      // Tách riêng: lỗi ở phần này không làm web bị tính là đồng bộ hỏng.
+      try {
+        rows += await replacePageQueries(sb, provider, d, addDays(dataEnd, -(QUERY_DAYS - 1)), dataEnd, now.toISOString())
+      } catch (e) {
+        pageQueryErrors.push({ hostname: d.hostname, error: e instanceof Error ? e.message : String(e) })
+      }
+      timings.push({ hostname: d.hostname, ms: Date.now() - t0 })
     })
 
     // Cảnh báo: tính từ dữ liệu đang có trong DB (cả phần đã có từ trước), không chỉ phần vừa kéo.
@@ -159,7 +187,11 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
   }
 
   const status: 'success' | 'partial' | 'failed' = fatal ? 'failed' : errors.length ? 'partial' : 'success'
-  const summary = fatal ?? (errors.length ? errors.map(e => `${e.hostname}: ${e.error}`).join('; ').slice(0, 1000) : null)
+  const notes = [
+    ...errors.map(e => `${e.hostname}: ${e.error}`),
+    ...pageQueryErrors.map(e => `${e.hostname} (từ khóa theo trang): ${e.error}`),
+  ]
+  const summary = fatal ?? (notes.length ? notes.join('; ').slice(0, 1000) : null)
   await sb.from('sync_runs').update({
     status, finished_at: new Date().toISOString(), rows_upserted: rows, error: summary,
   }).eq('id', runId)
@@ -167,5 +199,5 @@ export async function runSync(sb: SupabaseClient, env: ProviderEnv, now = new Da
   const durationMs = Date.now() - startedMs
   const slowest = [...timings].sort((a, b) => b.ms - a.ms).slice(0, 3)
   console.log(`[cron/sync] ${status} trong ${durationMs} ms, ${rows} dòng, chậm nhất: ${slowest.map(x => `${x.hostname}=${x.ms}ms`).join(', ')}`)
-  return { kind: 'done', runId, status, domains: { ok: okCount, failed: errors.length }, rowsUpserted: rows, durationMs, slowest, alerts, errors }
+  return { kind: 'done', runId, status, domains: { ok: okCount, failed: errors.length }, rowsUpserted: rows, durationMs, slowest, alerts, errors, pageQueryErrors }
 }

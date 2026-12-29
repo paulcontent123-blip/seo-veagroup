@@ -2,15 +2,18 @@
 import Link from 'next/link'
 import { useState } from 'react'
 import { Panel } from '@/components/ui'
+import { fmtDateTime, fmtNum, fmtPos } from '@/lib/format'
 import { pageHref, readablePath, type PageRow } from '@/lib/seo/by-page'
 import { FIX_WAY_SHORT, type FixWay } from '@/lib/seo/tracking'
 import { WAY_CHIP } from './way-style'
 
 type Row = Omit<PageRow, 'issues'> & { count: number }
 const WAYS: FixWay[] = [1, 2, 3]
+const NO_DATA = <span title="Chưa có dữ liệu" className="text-faint">–</span>
+const num = (n: number | null, f: (n: number) => string) => (n === null ? NO_DATA : f(n))
 
 /** Bảng "Từng trang" của một web (thay đổi 032): mỗi dòng một trang đã quét, bấm để xem mọi thứ của trang đó. */
-export function PageTable({ site, rows, common, scanned }: { site: string; rows: Row[]; common: { code: string; label: string; message: string }[]; scanned: number }) {
+export function PageTable({ site, rows, common, scanned, noAccess, times }: { site: string; rows: Row[]; common: { code: string; label: string; message: string }[]; scanned: number; noAccess: boolean; times: { queries: string | null; index: string | null } }) {
   const [q, setQ] = useState('')
   const needle = q.trim().toLowerCase()
   const shown = needle ? rows.filter(r => readablePath(r.path).toLowerCase().includes(needle) || r.title?.toLowerCase().includes(needle)) : rows
@@ -21,9 +24,13 @@ export function PageTable({ site, rows, common, scanned }: { site: string; rows:
         <input type="search" value={q} onChange={e => setQ(e.target.value)} placeholder="Tìm đường dẫn hoặc tiêu đề" aria-label="Tìm trang"
           className="w-full rounded-lg border border-line bg-bg px-3 py-1.5 text-xs outline-none focus:border-accent sm:w-64" />
       </div>
+      <p className="border-b border-line px-4 py-2 text-xs text-muted">
+        {noAccess ? 'Chưa có quyền Search Console cho web này nên chưa có số Google.' : 'Index, Click, Hiển thị, Vị trí lấy từ Search Console. Ba số sau tính 28 ngày, cộng từ các từ khóa Google cho xem (không gồm từ khóa ẩn danh). Dấu – là chưa có dữ liệu.'}
+        {!noAccess && <span className="block">Từ khóa đồng bộ lúc: {times.queries ? fmtDateTime(times.queries) : 'chưa có dữ liệu'} · Hỏi index gần nhất: {times.index ? fmtDateTime(times.index) : 'chưa có dữ liệu'}</span>}
+      </p>
       {common.length > 0 && (
         <details className="border-b border-line bg-line/20 px-4 py-2 text-xs">
-          <summary className="cursor-pointer"><b>Lỗi chung của web ({common.length})</b> <span className="text-muted">· robots.txt, chứng chỉ, chuyển hướng: không thuộc trang nào</span></summary>
+          <summary className="cursor-pointer"><b>Lỗi chung của web ({common.length})</b> <span className="text-muted">· robots.txt, chứng chỉ, chuyển hướng, tranh từ khóa: không thuộc riêng trang nào</span></summary>
           <ul className="mt-1 space-y-0.5">{common.map((i, n) => (
             <li key={n}><Link href={`/audit/${site}/${i.code}`} className="font-medium hover:text-accent">{i.label}</Link> <span className="text-muted">· {i.message}</span></li>
           ))}</ul>
@@ -35,13 +42,14 @@ export function PageTable({ site, rows, common, scanned }: { site: string; rows:
             <thead>
               <tr className="border-b border-line text-left">
                 <th className="px-4">Trang</th><th className="px-3 text-right">High</th><th className="px-3 text-right">Medium</th>
-                <th className="px-3">Cần ai làm</th><th className="px-3">Đã sửa</th><th className="px-4" />
+                <th className="px-3">Cần ai làm</th><th className="px-3">Đã sửa</th>
+                <th className="px-2">Index</th><th className="px-2 text-right">Click</th><th className="px-2 text-right">Hiển thị</th><th className="px-2 text-right">Vị trí</th><th className="px-4" />
               </tr>
             </thead>
             <tbody>
               {shown.map(r => (
                 <tr key={r.path} className="border-b border-line/60 last:border-0 hover:bg-line/30">
-                  <td className="max-w-md px-4">
+                  <td className="max-w-64 px-4">
                     <Link href={pageHref(site, r.path)} className="break-all font-medium hover:text-accent">{readablePath(r.path)}</Link>
                     <div className="truncate text-[11px] text-muted">{r.title ?? '(chưa có tiêu đề)'}</div>
                   </td>
@@ -55,6 +63,18 @@ export function PageTable({ site, rows, common, scanned }: { site: string; rows:
                     )}
                   </td>
                   <td className="tabular whitespace-nowrap px-3 text-xs text-muted">{r.fixed + r.open > 0 ? `${r.fixed}/${r.fixed + r.open}` : '–'}</td>
+                  {noAccess ? <td colSpan={4} className="px-3 text-[11px] text-faint">Chưa có quyền Search Console</td> : (
+                    <>
+                      <td className="px-2 text-xs">
+                        {r.google.index === null ? <span title="Chưa tới lượt hỏi Google" className="whitespace-nowrap text-faint">Chưa hỏi</span> : (
+                          <span title={r.google.index.reason ?? undefined} className={`whitespace-nowrap font-semibold ${r.google.index.indexed ? 'text-ok' : 'text-warn'}`}>{r.google.index.indexed ? 'Đã index' : 'Chưa index'}</span>
+                        )}
+                      </td>
+                      <td className="tabular whitespace-nowrap px-2 text-right">{num(r.google.clicks, fmtNum)}</td>
+                      <td className="tabular whitespace-nowrap px-2 text-right">{num(r.google.impressions, fmtNum)}</td>
+                      <td className="tabular whitespace-nowrap px-2 text-right">{num(r.google.position, fmtPos)}</td>
+                    </>
+                  )}
                   <td className="px-4 text-end"><Link href={pageHref(site, r.path)} className="whitespace-nowrap text-xs text-accent hover:underline">Xem trang ›</Link></td>
                 </tr>
               ))}

@@ -1,6 +1,7 @@
 // Theo dõi từng lỗi SEO qua các lần quét (thay đổi 027). Hàm thuần: không đụng DB, dễ kiểm thử.
 import { AUTO_CODES } from './auto'
 import { fixFieldOf, TEXT_FIX_CODES, type FixField } from './fixes'
+import { GOOGLE_CODES } from './google-facts'
 import { SITE_CODES, type Issue, type IssueCode, type IssueSeverity } from './rules'
 import type { SiteChecks } from './site-checks'
 
@@ -77,6 +78,8 @@ export interface Observed {
    * hoặc hàm theo từng loại lỗi (xem `siteKnownFor`). Kiểm tra hỏng giữa chừng thì lỗi biến mất chưa chứng tỏ đã sửa.
    */
   siteChecked: boolean | ((code: string) => boolean)
+  /** Lỗi từ số liệu Google: có số mới hơn lần thấy lỗi không (xem `googleObserved`). Không truyền thì không kết luận đã sửa. */
+  google?: (code: string, url: string, lastSeen: string) => boolean
 }
 
 /**
@@ -102,7 +105,8 @@ export function siteKnownFor(site: SiteChecks): (code: string) => boolean {
 const PAGE_FAIL_CODES: ReadonlySet<string> = new Set(['http_error', 'server_error'])
 
 /** Lượt quét này có nhìn thấy "chỗ" của lỗi không. Không thấy thì lỗi biến mất cũng chưa chứng tỏ đã sửa. */
-function observable(code: string, path: string, o: Observed): boolean {
+function observable({ code, path, url, lastSeen }: TrackRow, o: Observed): boolean {
+  if (GOOGLE_CODES.has(code)) return o.google?.(code, url, lastSeen) ?? false
   if (SITE_CODES.has(code as IssueCode)) return typeof o.siteChecked === 'function' ? o.siteChecked(code) : o.siteChecked
   if (PAGE_FAIL_CODES.has(code)) return o.allPaths.has(path)
   return o.okPaths.has(path)
@@ -142,7 +146,7 @@ export function diffIssues(previous: TrackRow[], current: Issue[], observed: Obs
 
   for (const [k, old] of prev) {
     if (now.has(k) || old.status === 'fixed') continue
-    if (observable(old.code, old.path, observed)) {
+    if (observable(old, observed)) {
       const fixed: TrackRow = { ...old, status: 'fixed', fixedAt: at, unseenScans: 0, fixedVia: 'ngoai', overrideId: null }
       rows.push(fixed)
       newlyFixed.push(fixed)
@@ -169,6 +173,15 @@ export function attributeFixes(fixed: TrackRow[], overrides: OverrideRef[]): Tra
       .sort((a, b) => Date.parse(b.appliedAt) - Date.parse(a.appliedAt))[0]
     return hit ? { ...r, fixedVia: 'dashboard', overrideId: hit.id } : r
   })
+}
+
+/**
+ * Google đã đọc lại trang sau khi sửa chưa. null: không áp dụng (lỗi chưa sửa, hoặc lỗi chung của web).
+ * `readAt` null là còn chờ Google đọc lại.
+ */
+export function googleReread(row: Pick<TrackRow, 'code' | 'status' | 'fixedAt'>, lastCrawlTime: string | null | undefined): { readAt: string | null } | null {
+  if (row.status !== 'fixed' || !row.fixedAt || SITE_CODES.has(row.code as IssueCode)) return null
+  return { readAt: lastCrawlTime && Date.parse(lastCrawlTime) > Date.parse(row.fixedAt) ? lastCrawlTime : null }
 }
 
 export interface Progress {

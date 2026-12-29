@@ -1,5 +1,6 @@
 import { createVerify, generateKeyPairSync } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
+import { inspectUrl } from '../google/api'
 import { getAccessToken, parseServiceAccount, signJwt } from '../google/auth'
 import { createLiveProvider, matchGscSite } from '../providers/live'
 
@@ -35,6 +36,53 @@ describe('matchGscSite', () => {
     expect(matchGscSite('a.com', 'https://www.a.com/', have)).toBe('https://www.a.com/')
     expect(matchGscSite('a.com', null, have)).toBe('sc-domain:a.com')
     expect(matchGscSite('b.com', 'sc-domain:b.com', have)).toBeNull()
+  })
+})
+
+describe('inspectUrl', () => {
+  const client = (res: () => Response, seen: { url?: string; body?: unknown; calls: number } = { calls: 0 }) => ({
+    token: 't',
+    fetchImpl: (async (u: RequestInfo | URL, init?: RequestInit) => {
+      seen.calls++; seen.url = String(u); seen.body = JSON.parse(String(init?.body))
+      return res()
+    }) as typeof fetch,
+  })
+
+  it('gọi URL Inspection API và đọc kết quả', async () => {
+    const seen: { url?: string; body?: unknown; calls: number } = { calls: 0 }
+    const c = client(() => Response.json({ inspectionResult: { indexStatusResult: { verdict: 'NEUTRAL', coverageState: 'Chưa index', lastCrawlTime: '2026-12-20T01:02:03Z' } } }), seen)
+    expect(await inspectUrl(c, 'sc-domain:a.com', 'https://a.com/')).toEqual({
+      verdict: 'NEUTRAL', coverageState: 'Chưa index', googleCanonical: null, userCanonical: null, lastCrawlTime: '2026-12-20T01:02:03Z',
+    })
+    expect(seen.url).toBe('https://searchconsole.googleapis.com/v1/urlInspection/index:inspect')
+    expect(seen.body).toMatchObject({ inspectionUrl: 'https://a.com/', siteUrl: 'sc-domain:a.com' })
+  })
+  it('hết hạn mức: ném lỗi kèm mã, không tự thử lại', async () => {
+    const seen = { calls: 0 }
+    const c = client(() => Response.json({ error: { message: 'quota' } }, { status: 429 }), seen)
+    await expect(inspectUrl(c, 's', 'u')).rejects.toMatchObject({ status: 429 })
+    expect(seen.calls).toBe(1)
+  })
+  it('trả lời thiếu kết luận thì ném lỗi, không đoán', async () => {
+    for (const body of [{}, { inspectionResult: { indexStatusResult: { verdict: 'VERDICT_UNSPECIFIED' } } }]) {
+      await expect(inspectUrl(client(() => Response.json(body)), 's', 'u')).rejects.toThrow('không đúng dạng')
+    }
+  })
+})
+
+describe('LiveProvider: từ khóa theo trang', () => {
+  const provider = (rows: object[]) => createLiveProvider(
+    { token: 't', fetchImpl: (async () => Response.json({ rows })) as typeof fetch },
+    { gscSite: new Map([['a.com', 'sc-domain:a.com']]), ga4Property: new Map() })
+  const row = { keys: ['k', 'https://a.com/x'], clicks: 3, impressions: 10, ctr: 0.3, position: 4.567 }
+
+  it('chuẩn hóa và bỏ dòng trùng khóa', async () => {
+    expect(await provider([row, row]).fetchGscPageQueries('a.com', 'f', 't'))
+      .toEqual([{ query: 'k', page: 'https://a.com/x', clicks: 3, impressions: 10, ctr: 0.3, position: 4.57 }])
+  })
+  it('chưa có quyền → null; dữ liệu sai dạng → ném lỗi', async () => {
+    expect(await provider([row]).fetchGscPageQueries('b.com', 'f', 't')).toBeNull()
+    await expect(provider([{ keys: ['k'] }]).fetchGscPageQueries('a.com', 'f', 't')).rejects.toThrow()
   })
 })
 

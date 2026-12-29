@@ -1,4 +1,5 @@
 // Mô tả bộ luật quét trang để hiển thị. Mức độ phải khớp với findIssues (có test canh).
+import { CANNIBAL_MIN_IMPRESSIONS, CANNIBAL_SECOND_SHARE, NOT_INDEXED_MIN_AGE_DAYS } from './google-facts'
 import { ARTICLE_MIN_H2, ARTICLE_MIN_IMAGES, ARTICLE_MIN_WORDS, CONTENT_MIN_WORDS, H1_MAX, URL_PATH_MAX, DESC_MAX, DESC_MIN, BOT_ONLY_HOSTS_MIN, HOME_CANONICAL_MIN, SSL_HIGH_DAYS, SSL_WARN_DAYS, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
 
 export interface RuleInfo {
@@ -66,6 +67,9 @@ const BASE: Omit<RuleInfo, 'criteria'>[] = [
   { code: 'no_internal_links', severity: 'medium', google: true, condition: 'HTML không có thẻ <a href> nội bộ nào' },
   { code: 'bot_redirect', severity: 'high', google: true, condition: 'Trang chủ: khách vào từ Google và Googlebot đến hai địa chỉ khác nhau (không bắt được chuyển hướng bằng JavaScript)' },
   { code: 'bot_content', severity: 'high', google: true, condition: `Trang chủ: tiêu đề khác nhau, hoặc từ ${BOT_ONLY_HOSTS_MIN} tên miền ngoài chỉ Googlebot thấy` },
+  { code: 'not_indexed', severity: 'high', google: true, condition: `Trang trong sitemap, không noindex, mà Google báo chưa index (High ở trang chủ, Medium ở trang khác; bỏ qua địa chỉ mới vào sitemap dưới ${NOT_INDEXED_MIN_AGE_DAYS} ngày)` },
+  { code: 'google_canonical_diff', severity: 'medium', google: true, condition: 'Google chọn canonical khác với canonical web khai báo' },
+  { code: 'keyword_cannibal', severity: 'medium', google: false, condition: `Từ khóa từ ${CANNIBAL_MIN_IMPRESSIONS} lượt hiển thị trong 28 ngày và trang đứng thứ hai chiếm từ ${CANNIBAL_SECOND_SHARE * 100}%` },
 ]
 
 const CRITERIA: Partial<Record<IssueCode, string[]>> = {

@@ -1,11 +1,12 @@
 import Link from 'next/link'
 import { notFound, redirect } from 'next/navigation'
 import { Panel } from '@/components/ui'
-import { fmtDateTime } from '@/lib/format'
+import { fmtDateTime, fmtNum, fmtPos } from '@/lib/format'
 import { getRepo } from '@/lib/repo'
 import { loadApplied } from '@/lib/seo/applied'
-import { beforeAfter, findPage, readablePath } from '@/lib/seo/by-page'
+import { beforeAfter, crawlTimes, findPage, noGscAccess, pageHref, pageKeywords, readablePath } from '@/lib/seo/by-page'
 import { FIX_LABEL, isFixableSite } from '@/lib/seo/fixes'
+import { isIndexed, type AuditPage } from '@/lib/seo/google-facts'
 import type { PageData } from '@/lib/seo/parse'
 import { DESC_MAX, DESC_MIN, findIssues, ISSUE_LABEL, SITE_CODES, TITLE_MAX, TITLE_MIN, type Issue, type IssueCode } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
@@ -15,6 +16,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { PageIssues } from '../../PageIssues'
 import { RevertButton, ScanButton } from '../../forms'
+import { GoogleReread } from '../../TrackingPanel'
 
 export const maxDuration = 120   // nút Sửa trên trang này có thể chạy cả một lượt Tự sửa (thay đổi 028)
 
@@ -36,7 +38,78 @@ function tagsOf(p: PageData, issues: Issue[]) {
   ]
 }
 
-/** Trang chi tiết của MỘT trang web: thẻ SEO, mọi lỗi, cách sửa, những gì đã sửa (thay đổi 032, bước 1). */
+const KEYWORDS_SHOWN = 50
+const NO_DATA = 'chưa có dữ liệu'
+
+/** Khối Google của một trang: trạng thái index và từ khóa 28 ngày, đọc từ số đã đồng bộ. */
+function GooglePanel({ site, page, pages, noAccess }: { site: string; page: AuditPage; pages: PageData[]; noAccess: boolean }) {
+  if (noAccess) {
+    return <Panel title="Google"><p className="px-4 py-3 text-xs text-muted">Chưa có quyền Search Console cho web này nên chưa có số liệu của trang.</p></Panel>
+  }
+  const index = page.google?.index
+  const keywords = pageKeywords(page, pages)
+  const syncedAt = page.google?.siteQueries[0]?.syncedAt   // theo cả web: trang không có từ khóa vẫn biết số được lấy lúc nào
+  return (
+    <Panel title="Google" sub="Theo Search Console, số đã lấy về dashboard">
+      <dl className="grid gap-3 px-4 py-3 text-xs sm:grid-cols-2">
+        <div>
+          <dt className="font-semibold">Trạng thái index</dt>
+          <dd>{index
+            ? <><span className={isIndexed(index.verdict) ? 'text-ok' : 'text-warn'}>{isIndexed(index.verdict) ? 'Đã index' : 'Chưa index'}</span><span className="block text-muted">Lý do Google đưa ra: {index.coverageState ?? NO_DATA}</span></>
+            : <span className="text-muted">{NO_DATA}</span>}</dd>
+        </div>
+        <div>
+          <dt className="font-semibold">Canonical Google chọn</dt>
+          <dd className="break-all text-muted">{index?.googleCanonical ?? NO_DATA}</dd>
+        </div>
+        <div>
+          <dt className="font-semibold">Google đọc trang lần gần nhất</dt>
+          <dd className="text-muted">{index?.lastCrawlTime ? fmtDateTime(index.lastCrawlTime) : NO_DATA}</dd>
+        </div>
+        <div>
+          <dt className="font-semibold">Dashboard hỏi Google lúc</dt>
+          <dd className="text-muted">{index ? fmtDateTime(index.checkedAt) : NO_DATA}</dd>
+        </div>
+      </dl>
+      <div className="border-t border-line px-4 py-2 text-xs">
+        <h3 className="font-semibold">Từ khóa của trang (28 ngày)</h3>
+        <p className="text-muted">
+          {keywords.length === 0 && 'Chưa có dữ liệu cho trang này. '}
+          {keywords.length > KEYWORDS_SHOWN && `Đang hiện ${KEYWORDS_SHOWN}/${keywords.length} từ khóa. `}
+          {syncedAt && `Đồng bộ lúc ${fmtDateTime(syncedAt)}. Không gồm từ khóa Google ẩn danh.`}
+        </p>
+      </div>
+      {keywords.length > 0 && (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[13px]">
+            <thead>
+              <tr className="border-b border-line text-left"><th className="px-4">Từ khóa</th><th className="px-3 text-right">Click</th><th className="px-3 text-right">Hiển thị</th><th className="px-4 text-right">Vị trí</th></tr>
+            </thead>
+            <tbody className="tabular">{keywords.slice(0, KEYWORDS_SHOWN).map(k => (
+              <tr key={k.query} className="border-b border-line/60 align-top last:border-0">
+                <td className="px-4 py-1.5">
+                  <span className="break-words">{k.query}</span>
+                  {k.rivals.length > 0 && (
+                    <ul className="text-[11px] text-warn">{k.rivals.map(r => (
+                      <li key={r.page} className="break-all">Trang khác đang tranh: {r.scanned
+                        ? <Link href={pageHref(site, r.scanned)} className="underline">{readablePath(r.scanned)}</Link>
+                        : readablePath(r.page)} ({fmtNum(r.impressions)} hiển thị, {fmtNum(r.clicks)} click, vị trí {fmtPos(r.position)})</li>
+                    ))}</ul>
+                  )}
+                </td>
+                <td className="px-3 py-1.5 text-right">{fmtNum(k.clicks)}</td>
+                <td className="px-3 py-1.5 text-right">{fmtNum(k.impressions)}</td>
+                <td className="px-4 py-1.5 text-right">{fmtPos(k.position)}</td>
+              </tr>
+            ))}</tbody>
+          </table>
+        </div>
+      )}
+    </Panel>
+  )
+}
+
+/** Trang chi tiết của MỘT trang web: thẻ SEO, mọi lỗi, cách sửa, những gì đã sửa, số Google (thay đổi 032). */
 export default async function PageDetail({ params, searchParams }: { params: Promise<{ site: string }>; searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const site = decodeURIComponent((await params).site)
   const raw = (await searchParams).path
@@ -52,8 +125,9 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
   const canFix = isFixableSite(site)
 
   const sb = await createClient()
-  const [me, scans, audit, tracking, applied] = await Promise.all([
+  const [me, scans, audit, tracking, applied, gsc] = await Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site), loadTracking(sb, site), canFix ? loadApplied(sb, site) : Promise.resolve([]),
+    isDemo ? Promise.resolve({ data: null }) : sb.from('domains').select('gsc_site_url').eq('hostname', site).maybeSingle(),
   ])
   const isAdmin = me?.role === 'admin'
   const scan = scans.get(site)
@@ -67,6 +141,7 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
   const prog = summarize(track)
   const fixed = track.filter(r => r.status === 'fixed').sort((a, b) => (b.fixedAt ?? '').localeCompare(a.fixedAt ?? ''))
   const edits = applied.filter(o => o.path === key)
+  const crawled = crawlTimes(pages)
 
   return (
     <>
@@ -94,7 +169,7 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
                 : <PageIssues site={site} page={page} issues={issues} brand={domain?.displayName ?? 'VEA Demo'} canFix={canFix} isAdmin={isAdmin} isDemo={isDemo} />}
             </Panel>
           )}
-          {page && common > 0 && <p className="text-xs text-muted">Web còn {common} lỗi chung (robots.txt, chứng chỉ, chuyển hướng) không thuộc riêng trang nào. <Link href={`/audit/${site}?view=trang`} className="text-accent hover:underline">Xem ở danh sách trang</Link></p>}
+          {page && common > 0 && <p className="text-xs text-muted">Web còn {common} lỗi chung (robots.txt, chứng chỉ, chuyển hướng, tranh từ khóa) không thuộc riêng trang nào. <Link href={`/audit/${site}?view=trang`} className="text-accent hover:underline">Xem ở danh sách trang</Link></p>}
 
           {edits.length > 0 && (
             <Panel title={`Sửa đổi đang áp dụng (${edits.length})`} sub="Web đang đọc các giá trị này từ dashboard">
@@ -121,10 +196,12 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
             <Panel title={`Lỗi đã hết (${fixed.length})`} sub="Quét lại không còn thấy lỗi">
               <ul className="space-y-1 px-4 py-3 text-xs">{fixed.map(r => (
                 <li key={`${r.code}|${r.url}`}><b>{ISSUE_LABEL[r.code as IssueCode] ?? r.code}</b> <span className="text-muted">· {r.fixedAt ? fmtDateTime(r.fixedAt) : ''}</span>{' '}
-                  <span className={`rounded px-1.5 py-0.5 ${r.fixedVia === 'dashboard' ? 'bg-accent/10 text-accent' : 'bg-line text-muted'}`}>{r.fixedVia === 'dashboard' ? 'sửa bằng dashboard' : 'sửa ngoài dashboard'}</span></li>
+                  <span className={`rounded px-1.5 py-0.5 ${r.fixedVia === 'dashboard' ? 'bg-accent/10 text-accent' : 'bg-line text-muted'}`}>{r.fixedVia === 'dashboard' ? 'sửa bằng dashboard' : 'sửa ngoài dashboard'}</span>{' '}<GoogleReread row={r} crawled={crawled} /></li>
               ))}</ul>
             </Panel>
           )}
+
+          {page && <GooglePanel site={site} page={page} pages={pages} noAccess={noGscAccess(pages, gsc.data)} />}
         </div>
 
         {page && (
@@ -146,11 +223,8 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
                   </div>
                 ))}</dl>}
             </Panel>
-            <Panel title="Google và tốc độ">
-              <dl className="space-y-2 px-4 py-3 text-xs">
-                <div><dt className="font-semibold">Index, từ khóa, click của trang</dt><dd className="text-muted">Chưa có dữ liệu. Sẽ lấy từ Search Console ở bước sau.</dd></div>
-                <div><dt className="font-semibold">Tốc độ tải trang</dt><dd className="text-muted">Chưa đo. Cần khóa Google PageSpeed.</dd></div>
-              </dl>
+            <Panel title="Tốc độ">
+              <p className="px-4 py-3 text-xs text-muted">Chưa đo. Cần khóa Google PageSpeed.</p>
             </Panel>
           </div>
         )}

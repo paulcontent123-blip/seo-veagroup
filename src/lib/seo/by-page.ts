@@ -1,5 +1,6 @@
-// Xem lỗi theo từng trang của web (thay đổi 032, bước 1). Hàm thuần: gom lại dữ liệu đã có, không đụng DB.
+// Xem lỗi và số liệu Google theo từng trang của web (thay đổi 032). Hàm thuần: gom lại dữ liệu đã có, không đụng DB.
 import type { AppliedRow } from './applied'
+import { isCannibal, isIndexed, pageKey, queryShares, type AuditPage, type PageShare } from './google-facts'
 import type { PageData } from './parse'
 import { SITE_CODES, type Issue, type IssueCode } from './rules'
 import { fixWayOf, type FixWay, type TrackRow } from './tracking'
@@ -14,7 +15,70 @@ export interface PageRow {
   /** Theo bảng theo dõi: lỗi của trang đã sửa và còn mở. Cả hai bằng 0 khi chưa có dữ liệu. */
   fixed: number
   open: number
+  google: PageGoogleSummary
 }
+
+/** Số Google của một trang. null là chưa có dữ liệu, không phải 0. */
+export interface PageGoogleSummary {
+  index: { indexed: boolean; reason: string | null } | null
+  clicks: number | null
+  impressions: number | null
+  position: number | null
+}
+
+/**
+ * Click, hiển thị cộng từ các từ khóa của trang trong 28 ngày; vị trí có trọng số theo lượt hiển thị.
+ * Từ khóa Google ẩn danh không có trong số liệu, nên tổng có thể thấp hơn Search Console.
+ */
+export function googleSummary(page: AuditPage): PageGoogleSummary {
+  const fact = page.google?.index
+  const q = page.google?.queries ?? []
+  const impressions = q.reduce((n, r) => n + r.impressions, 0)
+  return {
+    index: fact ? { indexed: isIndexed(fact.verdict), reason: fact.coverageState } : null,
+    clicks: q.length ? q.reduce((n, r) => n + r.clicks, 0) : null,
+    impressions: q.length ? impressions : null,
+    position: impressions ? q.reduce((n, r) => n + r.position * r.impressions, 0) / impressions : null,
+  }
+}
+
+export interface PageKeyword {
+  query: string
+  clicks: number
+  impressions: number
+  position: number
+  /** Trang khác đang tranh từ khóa này (theo ngưỡng của luật tranh từ khóa). `scanned`: đường dẫn nếu trang đó có trong lần quét. */
+  rivals: (PageShare & { scanned: string | null })[]
+}
+
+/** Từ khóa của một trang, nhiều lượt hiển thị đứng trước. */
+export function pageKeywords(page: AuditPage, pages: PageData[]): PageKeyword[] {
+  const mine = pageKey(page.url)
+  const contested = new Map(queryShares(page.google?.siteQueries ?? []).filter(isCannibal).map(q => [q.query, q.pages]))
+  const scanned = new Map(pages.map(p => [pageKey(p.url), p.path]))
+  return queryShares(page.google?.queries ?? []).map(q => {
+    const { clicks, impressions, position } = q.pages[0]
+    const rivals = (contested.get(q.query) ?? []).filter(p => pageKey(p.page) !== mine).map(p => ({ ...p, scanned: scanned.get(pageKey(p.page)) ?? null }))
+    return { query: q.query, clicks, impressions, position, rivals }
+  }).sort((a, b) => b.impressions - a.impressions || a.query.localeCompare(b.query))
+}
+
+/** Lần Google đọc gần nhất theo địa chỉ. Địa chỉ không có trong map là chưa có dữ liệu; null là Google chưa báo lần đọc nào. */
+export const crawlTimes = (pages: AuditPage[]) =>
+  new Map(pages.flatMap(p => (p.google?.index ? [[p.url, p.google.index.lastCrawlTime] as const] : [])))
+
+/** Giờ lấy số Google của web: đợt đồng bộ từ khóa, và lần hỏi index mới nhất (mỗi trang được hỏi một ngày khác nhau). */
+export function googleTimes(pages: AuditPage[]): { queries: string | null; index: string | null } {
+  const checked = pages.flatMap(p => (p.google?.index ? [p.google.index.checkedAt] : []))
+  return {
+    queries: pages.find(p => p.google?.siteQueries.length)?.google?.siteQueries[0].syncedAt ?? null,
+    index: checked.sort((a, b) => Date.parse(b) - Date.parse(a))[0] ?? null,
+  }
+}
+
+/** Web chưa có quyền Search Console: chưa có số nào và `domains.gsc_site_url` để trống. Không đọc được dòng web thì không kết luận. */
+export const noGscAccess = (pages: AuditPage[], domain: { gsc_site_url: string | null } | null) =>
+  !!domain && !domain.gsc_site_url && !pages.some(p => p.google?.index || p.google?.siteQueries.length)
 
 export const pageHref = (site: string, path: string) => `/audit/${site}/trang?path=${encodeURIComponent(path)}`
 
@@ -32,8 +96,8 @@ const countWays = (issues: Issue[]) => {
  * luôn bằng số lỗi đưa vào. Trang không có lỗi vẫn có một dòng.
  */
 export function groupByPage(pages: PageData[], issues: Issue[], tracking: TrackRow[] | null): { rows: PageRow[]; common: Issue[] } {
-  const byPath = new Map<string, { title: string | null; issues: Issue[] }>()
-  for (const p of pages) if (!byPath.has(p.path)) byPath.set(p.path, { title: p.title, issues: [] })
+  const byPath = new Map<string, { title: string | null; google: PageGoogleSummary; issues: Issue[] }>()
+  for (const p of pages) if (!byPath.has(p.path)) byPath.set(p.path, { title: p.title, google: googleSummary(p), issues: [] })
   const common: Issue[] = []
   for (const i of issues) {
     const page = SITE_CODES.has(i.code) ? undefined : byPath.get(i.path)
@@ -48,7 +112,7 @@ export function groupByPage(pages: PageData[], issues: Issue[], tracking: TrackR
   }
   const rows = [...byPath].map(([path, p]) => {
     const high = p.issues.filter(i => i.severity === 'high').length
-    return { path, title: p.title, issues: p.issues, high, medium: p.issues.length - high, ways: countWays(p.issues), ...(progress.get(path) ?? { fixed: 0, open: 0 }) }
+    return { path, title: p.title, google: p.google, issues: p.issues, high, medium: p.issues.length - high, ways: countWays(p.issues), ...(progress.get(path) ?? { fixed: 0, open: 0 }) }
   })
   return { rows: rows.sort((a, b) => b.high - a.high || b.medium - a.medium || a.path.localeCompare(b.path)), common }
 }

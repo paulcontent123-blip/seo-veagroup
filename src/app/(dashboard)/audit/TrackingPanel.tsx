@@ -4,7 +4,7 @@ import { fmtDateTime } from '@/lib/format'
 import { pageHref, readablePath } from '@/lib/seo/by-page'
 import { ISSUE_LABEL, SITE_CODES, type IssueCode } from '@/lib/seo/rules'
 import { WAY_BAR, WAY_CHIP } from './way-style'
-import { FIX_WAY_SHORT, fixWayOf, percentFixed, summarize, type FixWay, type TrackRow } from '@/lib/seo/tracking'
+import { FIX_WAY_SHORT, fixWayOf, googleReread, percentFixed, summarize, type FixWay, type TrackRow } from '@/lib/seo/tracking'
 
 const SHOWN = 15
 const WAYS: FixWay[] = [1, 2, 3]
@@ -15,6 +15,16 @@ const DONE_BY: Record<FixWay, string> = { 1: 'hệ thống làm', 2: 'hệ thố
 const PathLink = ({ site, r }: { site: string; r: TrackRow }) => (SITE_CODES.has(r.code as IssueCode)
   ? <span>{r.path}</span>
   : <Link href={pageHref(site, r.path)} className="break-all hover:text-accent hover:underline">{readablePath(r.path)}</Link>)
+
+/** Google đã đọc lại trang sau khi sửa chưa (thay đổi 032). Lỗi chung của web không thuộc trang nào nên không ghi. */
+export function GoogleReread({ row, crawled }: { row: TrackRow; crawled: Map<string, string | null> }) {
+  const state = googleReread(row, crawled.get(row.url))
+  if (!state) return null
+  if (!crawled.has(row.url)) return <span className="text-faint">· Google: chưa có dữ liệu</span>
+  return state.readAt
+    ? <span className="text-ok">· Google đã đọc lại ngày {fmtDateTime(state.readAt)}</span>
+    : <span className="text-warn">· Chờ Google đọc lại</span>
+}
 
 /** Tên các loại lỗi còn mở, loại nhiều nhất trước. */
 function openNames(rows: TrackRow[]): string[] {
@@ -27,7 +37,7 @@ function openNames(rows: TrackRow[]): string[] {
  * Khối "Tiến độ sửa lỗi" của một web (thay đổi 027). `rows` null = chưa áp migration.
  * Ba thẻ Cách 1, 2, 3 là bộ lọc: bấm vào thì danh sách lỗi bên dưới chỉ còn lỗi của cách đó.
  */
-export function TrackingPanel({ site, rows, canFix, activeWay, hrefs }: { site: string; rows: TrackRow[] | null; canFix: boolean; activeWay: FixWay | null; hrefs: Record<FixWay, string> }) {
+export function TrackingPanel({ site, rows, canFix, activeWay, hrefs, crawled }: { site: string; crawled: Map<string, string | null>;rows: TrackRow[] | null; canFix: boolean; activeWay: FixWay | null; hrefs: Record<FixWay, string> }) {
   if (rows === null) {
     return <p className="rounded-lg border border-line bg-card px-4 py-2 text-xs text-muted">Theo dõi tiến độ sửa lỗi chưa bật (chưa áp migration seo_issue_tracking).</p>
   }
@@ -104,7 +114,8 @@ export function TrackingPanel({ site, rows, canFix, activeWay, hrefs }: { site: 
             <ul className="mt-1 space-y-0.5">{fixed.slice(0, SHOWN).map(r => (
               <li key={`${r.code}|${r.url}`}>
                 <span className="font-medium">{label(r.code)}</span> <span className="text-muted"><PathLink site={site} r={r} /> · {r.fixedAt ? fmtDateTime(r.fixedAt) : ''}</span>{' '}
-                <span className={`rounded px-1.5 py-0.5 ${r.fixedVia === 'dashboard' ? 'bg-accent/10 text-accent' : 'bg-line text-muted'}`}>{r.fixedVia === 'dashboard' ? 'sửa bằng dashboard' : 'sửa ngoài dashboard'}</span>
+                <span className={`rounded px-1.5 py-0.5 ${r.fixedVia === 'dashboard' ? 'bg-accent/10 text-accent' : 'bg-line text-muted'}`}>{r.fixedVia === 'dashboard' ? 'sửa bằng dashboard' : 'sửa ngoài dashboard'}</span>{' '}
+                <GoogleReread row={r} crawled={crawled} />
               </li>
             ))}</ul>
             {fixed.length > SHOWN && <p className="mt-1 text-muted">Đang hiện {SHOWN}/{fixed.length} lỗi đã sửa.</p>}
@@ -114,7 +125,7 @@ export function TrackingPanel({ site, rows, canFix, activeWay, hrefs }: { site: 
         {waiting.length > 0 && (
           <p className="text-muted">{waiting.length} lỗi chưa được xác nhận vì lần quét gần đây không đọc lại trang của chúng (quét chỉ lấy tối đa 20 trang), nên chưa tính là đã sửa.</p>
         )}
-        <p className="text-muted">Đây là mức “web đã đổi”: quét lại không còn thấy lỗi. Chưa xác nhận được Google đã đọc lại hay chưa.</p>
+        <p className="text-muted">“Đã sửa” nghĩa là quét lại không còn thấy lỗi. “Google đã đọc lại” dựa trên lần hỏi Google gần nhất, mỗi trang đã quét được hỏi lại khoảng 7 ngày một lần.</p>
       </div>
     </Panel>
   )

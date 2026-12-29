@@ -5,7 +5,7 @@ import { getRepo } from '@/lib/repo'
 import { type AppliedRow, loadApplied } from '@/lib/seo/applied'
 import { autoKeyFor, parseAutoSetting, previewAutoFixes } from '@/lib/seo/autorun'
 import { BATCH_CAP, planBatch } from '@/lib/seo/batch'
-import { groupByPage } from '@/lib/seo/by-page'
+import { crawlTimes, googleTimes, groupByPage, noGscAccess } from '@/lib/seo/by-page'
 import { FIX_LABEL, fixModeOf, isFixableSite } from '@/lib/seo/fixes'
 import { countBySeverity, findIssues, ISSUE_LABEL, type Issue, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit, loadLatestScans } from '@/lib/seo/store'
@@ -45,11 +45,12 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
   const canFix = isFixableSite(site)   // web đã cài gói nhận sửa đổi
 
   const sb = await createClient()
-  const [me, scans, audit, overrides, autoRow, tracking] = await Promise.all([
+  const [me, scans, audit, overrides, autoRow, tracking, gsc] = await Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site),
     canFix ? loadApplied(sb, site).then(data => ({ data })) : Promise.resolve({ data: [] as AppliedRow[] }),
     canFix ? sb.from('app_settings').select('value').eq('key', autoKeyFor(site)).maybeSingle() : Promise.resolve({ data: null }),
     loadTracking(sb, site),
+    isDemo ? Promise.resolve({ data: null }) : sb.from('domains').select('gsc_site_url').eq('hostname', site).maybeSingle(),
   ])
   const isAdmin = me?.role === 'admin'
   const autoSetting = parseAutoSetting(autoRow.data?.value)
@@ -164,7 +165,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         </Panel>
       )}
 
-      <TrackingPanel site={site} rows={tracking} canFix={canFix} activeWay={way} hrefs={{ 1: href({ way: way === 1 ? null : 1 }), 2: href({ way: way === 2 ? null : 2 }), 3: href({ way: way === 3 ? null : 3 }) }} />
+      <TrackingPanel site={site} crawled={crawlTimes(pages)} rows={tracking} canFix={canFix} activeWay={way} hrefs={{ 1: href({ way: way === 1 ? null : 1 }), 2: href({ way: way === 2 ? null : 2 }), 3: href({ way: way === 3 ? null : 3 }) }} />
 
       {way && (
         <p className="rounded-lg border border-accent/30 bg-accent/10 px-4 py-2 text-xs text-accent">
@@ -185,7 +186,7 @@ export default async function SiteAuditPage({ params, searchParams }: { params: 
         ))}
       </div>
 
-      {paged && pages.length > 0 ? <PageTable site={site} rows={pageRows.map(({ issues: own, ...p }) => ({ ...p, count: own.length }))} common={paged.common.map(i => ({ code: i.code, label: ISSUE_LABEL[i.code], message: i.message }))} scanned={pages.length} /> : <Panel>
+      {paged && pages.length > 0 ? <PageTable site={site} rows={pageRows.map(({ issues: own, ...p }) => ({ ...p, count: own.length }))} common={paged.common.map(i => ({ code: i.code, label: ISSUE_LABEL[i.code], message: i.message }))} scanned={pages.length} noAccess={noGscAccess(pages, gsc.data)} times={googleTimes(pages)} /> : <Panel>
         {list.length === 0 ? (
           <p className="p-8 text-center text-sm text-muted">{pages.length ? 'Không có lỗi ở mức này.' : 'Chưa có dữ liệu. Bấm Quét.'}</p>
         ) : (

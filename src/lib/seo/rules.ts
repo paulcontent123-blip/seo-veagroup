@@ -1,3 +1,4 @@
+import { canonicalKey, isCannibal, isIndexed, isNoindex, NOT_INDEXED_MIN_AGE_DAYS, queryShares, type AuditPage } from './google-facts'
 import type { PageData } from './parse'
 import type { SiteChecks } from './site-checks'
 
@@ -20,6 +21,7 @@ export type IssueCode =
   | 'sitemap_wrong_host' | 'server_error' | 'no_internal_links' | 'bot_redirect' | 'bot_content'
   | 'content_duplicate' | 'content_empty' | 'h1_length' | 'url_long' | 'image_name'
   | 'article_short' | 'article_headings' | 'article_images' | 'breadcrumb_missing'
+  | 'not_indexed' | 'google_canonical_diff' | 'keyword_cannibal'
 
 export interface Issue {
   code: IssueCode
@@ -58,12 +60,13 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   sitemap_wrong_host: 'Sitemap trỏ sang tên miền khác',
   server_error: 'Máy chủ lỗi 5xx', no_internal_links: 'Không có liên kết nội bộ',
   bot_redirect: 'Người dùng và Googlebot đến hai địa chỉ khác nhau', bot_content: 'Googlebot thấy nội dung khác người dùng',
+  not_indexed: 'Google chưa index', google_canonical_diff: 'Google chọn canonical khác', keyword_cannibal: 'Nhiều trang tranh một từ khóa',
 }
 
 /** Lỗi của cả website (hiện một lần), không phải của từng trang. */
 export const SITE_CODES: ReadonlySet<IssueCode> = new Set<IssueCode>([
   'robots_blocks', 'robots_error', 'robots_invalid', 'robots_no_sitemap', 'bingbot_blocked', 'ssl_invalid', 'ssl_expiring', 'http_redirect',
-  'soft_404', 'host_duplicate', 'sitemap_wrong_host', 'bot_redirect', 'bot_content',
+  'soft_404', 'host_duplicate', 'sitemap_wrong_host', 'bot_redirect', 'bot_content', 'keyword_cannibal',
 ])
 /** Chỉ cần chừng này tên miền lạ xuất hiện riêng cho Googlebot là đáng ngờ. */
 export const BOT_ONLY_HOSTS_MIN = 3
@@ -129,6 +132,9 @@ export const HOW_TO: Partial<Record<IssueCode, string>> = {
   no_internal_links: 'Dùng thẻ <a href="..."> thật cho menu và liên kết, không chỉ nút bấm bằng JavaScript.',
   bot_redirect: 'Kiểm tra ngay chuyển hướng trên máy chủ và mã lạ: dấu hiệu web bị chèn mã.',
   bot_content: 'Mở trang bằng công cụ Kiểm tra URL của Search Console và rà mã lạ: dấu hiệu web bị chèn mã.',
+  not_indexed: 'Xem lý do Google đưa ra, sửa nguyên nhân (nội dung trùng hoặc mỏng, thiếu canonical, thiếu liên kết) rồi yêu cầu lập chỉ mục trong Search Console.',
+  google_canonical_diff: 'So hai địa chỉ: gộp nội dung trùng (301) hoặc làm trang khác biệt rõ, thống nhất canonical, liên kết nội bộ và sitemap.',
+  keyword_cannibal: 'Chọn một trang chính cho từ khóa; gộp trang còn lại (301) hoặc đổi nội dung, tiêu đề sang chủ đề khác và liên kết về trang chính.',
 }
 
 const RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
@@ -196,6 +202,23 @@ const isHomePath = (u: URL) => /^(\/demo-site)?$/.test(pathOf(u))
 /** Số trang của chuỗi phân trang (?page=2 hoặc /page/2); 1 nếu không phải. */
 const pageNumber = (u: URL) => Number(u.searchParams.get('page') ?? /\/page\/(\d+)$/.exec(pathOf(u))?.[1] ?? 1)
 const urlOrNull = (s: string) => { try { return new URL(s) } catch { return null } }
+/** Một lỗi cho mỗi từ khóa, tính là lỗi chung của web: trang đứng đầu đổi qua lại không làm đổi vị trí lỗi. */
+function cannibalIssues(pages: AuditPage[]): Issue[] {
+  const from = pages.find(p => p.google?.siteQueries.length)
+  const host = from && hostOf(from.url)
+  if (!host) return []
+  const show = (u: string) => { const x = urlOrNull(u); if (!x) return u; const s = x.pathname + x.search; try { return decodeURI(s) } catch { return s } }
+  return queryShares(from.google!.siteQueries).filter(isCannibal).sort((a, b) => b.impressions - a.impressions).map((q): Issue => {
+    const list = q.pages.slice(0, 4).map(p => `${show(p.page)} (${p.impressions} hiển thị, ${p.clicks} click, vị trí ${p.position.toFixed(1)})`).join('; ')
+    const more = q.pages.length > 4 ? `; và ${q.pages.length - 4} trang khác` : ''
+    return {
+      code: 'keyword_cannibal', severity: 'medium', url: `https://${host}/`, path: '/', subject: q.query,
+      message: `Từ khóa "${q.query}" (${q.impressions} hiển thị trong 28 ngày) bị ${q.pages.length} trang cùng tranh: ${list}${more}`,
+      current: q.query,
+    }
+  })
+}
+
 /** Trang con (không phải trang chủ) khai canonical về trang chủ cùng website. */
 const pointsHome = (p: PageData) => {
   const c = p.canonical ? urlOrNull(p.canonical) : null
@@ -225,6 +248,7 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
   }
 
   if (site) out.push(...siteIssues(site))
+  out.push(...cannibalIssues(pages))
   const badTarget = new Map((site?.badCanonicals ?? []).map(b => [b.target, b.reason]))
 
   for (const p of pages) {
@@ -286,8 +310,19 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
     }
     if (p.canonical && badTarget.has(p.canonical)) add('canonical_target_bad', 'high', `Trang đích của canonical ${badTarget.get(p.canonical)}`, p.canonical)
 
+    const { google, sitemapSince } = p as AuditPage
+    const index = google?.index
+    if (index?.googleCanonical && p.canonical && !isNoindex(p.robots) && canonicalKey(index.googleCanonical) !== canonicalKey(p.canonical)) {
+      add('google_canonical_diff', 'medium', `Google chọn canonical ${index.googleCanonical}, web khai báo ${p.canonical}`, index.googleCanonical)
+    }
+
     const x = p.extra
     if (!x || !url) continue
+    // Tuổi của địa chỉ trong sitemap so với ngày hỏi Google (không đọc đồng hồ).
+    const tooNew = !!index && !!sitemapSince && Date.parse(index.checkedAt) - Date.parse(sitemapSince) < NOT_INDEXED_MIN_AGE_DAYS * 86_400_000
+    if (index && !isIndexed(index.verdict) && x.inSitemap && !isNoindex(p.robots) && !tooNew) {
+      add('not_indexed', isHomePath(url) ? 'high' : 'medium', `Google chưa lập chỉ mục trang này${index.coverageState ? `: ${index.coverageState}` : ''}`, index.coverageState)
+    }
     if (x.words !== undefined) {
       const longH1 = p.h1.find(h => h.normalize('NFC').length > H1_MAX)
       if (longH1) add('h1_length', 'low', `H1 ${longH1.normalize('NFC').length} ký tự (nên tối đa ${H1_MAX})`, longH1)

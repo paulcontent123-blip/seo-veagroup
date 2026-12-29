@@ -1,9 +1,10 @@
 // Đọc/ghi kết quả quét. Dùng được với client phiên người dùng (RLS) lẫn service role (script audit-all).
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { crawlSite, type Target } from './crawl'
+import { attachGoogle, type AuditPage } from './google-facts'
 import type { PageData, PageExtra } from './parse'
 import type { SiteChecks } from './site-checks'
-import { recordTracking } from './tracking-io'
+import { loadGoogleFacts, recordTracking } from './tracking-io'
 
 export const DEMO_SITE = 'demo'
 export const appBaseUrl = () => process.env.APP_BASE_URL || 'http://localhost:3000'
@@ -47,7 +48,8 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
     if (up.error) throw new Error(up.error.message)
     const del = await sb.from('seo_pages').delete().eq('site', site).lt('scanned_at', at)
     if (del.error) throw new Error(del.error.message)
-    const checks: Checks = { site: result.site, pages: Object.fromEntries(result.pages.flatMap(p => p.extra ? [[p.url, p.extra]] : [])) }
+    const sitemapSince = await trackSitemap(sb, site, result.pages, at)
+    const checks: Checks = { site: result.site, pages: Object.fromEntries(result.pages.flatMap(p => p.extra ? [[p.url, p.extra]] : [])), sitemapSince }
     const done = await finish({ status: 'success', pages: rows.length, notes: result.notes, checks })
     // Chưa áp migration cột `checks`: vẫn ghi nhận lượt quét, chỉ thiếu các kiểm tra mới.
     if (done.error) await finish({ status: 'success', pages: rows.length, notes: result.notes })
@@ -55,7 +57,7 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
     // So `started_at` thay vì "khác id này": hai lượt chạy chồng nhau thì lượt cũ kết thúc sau không được xóa dữ kiện của lượt mới.
     else await sb.from('seo_scans').update({ checks: {} }).eq('site', site).lt('started_at', scan.started_at).neq('checks', '{}')
     // Thay đổi 027: ghi nhận lỗi nào mới, đã sửa, quay lại. Không bao giờ làm hỏng lượt quét.
-    await recordTracking(sb, site, { pages: result.pages, site: result.site }, at)
+    await recordTracking(sb, site, { pages: result.pages, site: result.site, sitemapSince }, at)
     return { pages: rows.length }
   } catch (e) {
     const message = (e instanceof Error ? e.message : String(e)).slice(0, 500)
@@ -64,7 +66,22 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
   }
 }
 
-interface Checks { site?: SiteChecks; pages?: Record<string, PageExtra> }
+interface Checks { site?: SiteChecks; pages?: Record<string, PageExtra>; sitemapSince?: Record<string, string> }
+
+/** Địa chỉ đã có trong sitemap từ trước khi bắt đầu ghi ngày. */
+const BEFORE_TRACKING = '1970-01-01T00:00:00.000Z'
+
+/** Ngày đầu thấy từng địa chỉ trong sitemap, cộng dồn qua các lượt quét. Không đọc được lượt trước thì không ghi. */
+async function trackSitemap(sb: SupabaseClient, site: string, pages: PageData[], at: string): Promise<Record<string, string> | undefined> {
+  try {
+    const prev = (await loadChecks(sb, site)).get(site)
+    const since = { ...prev?.sitemapSince }
+    for (const p of pages) {
+      if (p.extra?.inSitemap) since[p.url] ??= prev?.pages?.[p.url]?.inSitemap ? BEFORE_TRACKING : at
+    }
+    return since
+  } catch { return undefined }
+}
 
 /** Dữ kiện của lượt quét thành công gần nhất từng site. Chưa áp migration thì coi như không có. */
 async function loadChecks(sb: SupabaseClient, site?: string): Promise<Map<string, Checks>> {
@@ -80,10 +97,19 @@ async function loadChecks(sb: SupabaseClient, site?: string): Promise<Map<string
   return out
 }
 
-/** Trang đã quét kèm dữ kiện cấp website, để truyền vào findIssues. */
+/** Trang đã quét kèm dữ kiện cấp website và số liệu Google, để truyền vào findIssues. */
 export async function loadAudit(sb: SupabaseClient, site?: string, opts: { text?: boolean } = {}) {
-  const [rows, checks] = await Promise.all([loadPages(sb, site, opts.text ?? true), loadChecks(sb, site)])
-  for (const r of rows) r.page.extra = checks.get(r.site)?.pages?.[r.page.url]
+  const [rows, checks, google] = await Promise.all([loadPages(sb, site, opts.text ?? true), loadChecks(sb, site), loadGoogleFacts(sb, site)])
+  const bySite = new Map<string, AuditPage[]>()
+  for (const r of rows) {
+    const c = checks.get(r.site)
+    const page: AuditPage = r.page
+    page.extra = c?.pages?.[page.url]
+    page.sitemapSince = c?.sitemapSince?.[page.url]
+    const list = bySite.get(r.site)
+    if (list) list.push(page); else bySite.set(r.site, [page])
+  }
+  for (const [s, pages] of bySite) attachGoogle(pages, google.get(s))
   return { rows, siteChecks: new Map([...checks].map(([k, v]) => [k, v.site ?? null])) }
 }
 
