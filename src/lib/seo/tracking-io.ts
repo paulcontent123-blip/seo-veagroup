@@ -1,5 +1,7 @@
 // Đọc/ghi bảng theo dõi lỗi (thay đổi 027). Chưa áp migration thì mọi hàm trả null hoặc bỏ qua, không làm hỏng lượt quét.
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { z } from 'zod'
+import { attachSpeed, speedObserved, type SpeedSample } from './speed-facts'
 import { attachGoogle, googleObserved, type AuditPage, type SiteFacts } from './google-facts'
 import type { PageData } from './parse'
 import { findIssues } from './rules'
@@ -110,6 +112,35 @@ export async function loadGoogleFacts(sb: SupabaseClient, site?: string): Promis
   return out
 }
 
+interface SpeedDbRow {
+  site: string; url: string; tested_at: string; performance: number | string | null; lcp_ms: number | string | null
+  cls: number | string | null; images: unknown; tips: unknown; field: unknown; error: string | null
+}
+const IMAGES = z.array(z.object({ url: z.string(), bytes: z.number() }))
+const TIPS = z.array(z.object({ id: z.string(), title: z.string() }))
+const FIELD = z.object({ lcpMs: z.number().nullable(), cls: z.number().nullable() })
+/** Thiếu số giữ là null, không đổi thành 0. */
+const numberOrNull = (v: number | string | null) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+
+/** Số đo tốc độ (035), theo từng web. Chưa áp migration thì coi như không có số. */
+export async function loadSpeedFacts(sb: SupabaseClient, site?: string): Promise<Map<string, SpeedSample[]>> {
+  const rows = await readFacts<SpeedDbRow>('seo_speed', (from, to) => {
+    const q = sb.from('seo_speed').select('site, url, tested_at, performance, lcp_ms, cls, images, tips, field, error')
+    return (site ? q.eq('site', site) : q).order('site').order('url').order('tested_at').range(from, to)
+  })
+  const out = new Map<string, SpeedSample[]>()
+  for (const r of rows) {
+    const list = out.get(r.site) ?? []
+    out.set(r.site, list)
+    list.push({
+      url: r.url, testedAt: r.tested_at, performance: numberOrNull(r.performance), lcpMs: numberOrNull(r.lcp_ms), cls: numberOrNull(r.cls),
+      images: IMAGES.safeParse(r.images).data ?? null, tips: TIPS.safeParse(r.tips).data ?? [], field: FIELD.safeParse(r.field).data ?? null,
+      error: r.error,
+    })
+  }
+  return out
+}
+
 interface ScanResult { pages: PageData[]; site: SiteChecks | null; sitemapSince?: Record<string, string> }
 
 /**
@@ -122,10 +153,13 @@ export async function recordTracking(sb: SupabaseClient, site: string, result: S
     if (previous === null) return null
     const isOk = (p: PageData) => !(p.error || p.status === null || p.status >= 400)
     const pages: AuditPage[] = result.pages.map(p => ({ ...p, sitemapSince: result.sitemapSince?.[p.url] }))
-    attachGoogle(pages, (await loadGoogleFacts(sb, site)).get(site))
+    const [google, speed] = await Promise.all([loadGoogleFacts(sb, site), loadSpeedFacts(sb, site)])
+    attachGoogle(pages, google.get(site))
+    attachSpeed(pages, speed.get(site))
     const current = findIssues(pages, result.site)
     const diff = diffIssues(previous, current, {
       google: googleObserved(pages),
+      speed: speedObserved(pages),
       okPaths: new Set(result.pages.filter(isOk).map(p => p.path)),
       allPaths: new Set(result.pages.map(p => p.path)),
       siteChecked: result.site ? siteKnownFor(result.site) : false,

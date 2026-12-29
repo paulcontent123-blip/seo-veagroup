@@ -1,5 +1,6 @@
 // Số liệu Google của từng trang (thay đổi 032 bước 2). Hàm thuần: không đọc database hay đồng hồ.
 import type { PageData } from './parse'
+import type { SpeedSample } from './speed-facts'
 
 /** Địa chỉ mới có trong sitemap dưới chừng này ngày thì chưa báo "chưa index". */
 export const NOT_INDEXED_MIN_AGE_DAYS = 14
@@ -29,6 +30,8 @@ export type AuditPage = PageData & {
   google?: PageGoogle
   /** Lần đầu thấy địa chỉ trong sitemap; không có nghĩa là đã có từ trước khi ghi nhận. */
   sitemapSince?: string
+  /** Các lần đo tốc độ của trang (035), mới nhất đứng trước. */
+  speed?: SpeedSample[]
 }
 
 export const isIndexed = (verdict: string) => verdict === 'PASS' || verdict === 'PARTIAL'

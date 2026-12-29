@@ -1,6 +1,8 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
+import { measureSiteNow, speedDeps } from '@/lib/jobs/speed'
+import { createAdminClient } from '@/lib/supabase/admin'
 import { createClient } from '@/lib/supabase/server'
 import { replaceOverride } from '@/lib/seo/apply'
 import { autoKeyFor, parseAutoSetting } from '@/lib/seo/autorun'
@@ -31,6 +33,37 @@ export async function scanSite(_prev: AuditState, fd: FormData): Promise<AuditSt
   if ('error' in out) return { error: out.error }
   if (out.reverted) return { error: `Tự sửa đã hoàn tác đợt vừa sửa và tự tắt. ${out.note ?? ''}`.trim() }
   return { ok: `Đã quét ${out.pages} trang${out.fixed ? `, tự sửa ${out.fixed} trang` : ''}${out.note ? `. ${out.note}` : ''}` }
+}
+
+/** "Đo ngay" tốc độ cho một web đang hoạt động (035). Chỉ nhận tên web, địa chỉ trang lấy từ lượt quét. */
+export async function measureSpeed(_prev: AuditState, fd: FormData): Promise<AuditState> {
+  const g = await requireAdmin()
+  if (!g.ok) return { error: g.error }
+  const site = z.string().min(1).max(80).safeParse(fd.get('site'))
+  if (!site.success || site.data === DEMO_SITE) return { error: 'Domain không hợp lệ' }
+  const sb = await createClient()
+  const { data } = await sb.from('domains').select('hostname').eq('hostname', site.data).eq('status', 'active').maybeSingle()
+  if (!data) return { error: 'Domain không hợp lệ' }
+
+  let out: Awaited<ReturnType<typeof measureSiteNow>>
+  try {
+    // seo_speed chỉ service role ghi được.
+    out = await measureSiteNow(site.data, speedDeps(createAdminClient()))
+  } catch (e) {
+    console.error('[audit/speed]', site.data, e)
+    return { error: 'Không đo được tốc độ. Xem log máy chủ.' }
+  }
+  await writeAuditLog(g.me.userId, 'seo.speed', 'site', site.data, out)
+  revalidatePath(`/audit/${site.data}`)
+
+  const notes = [
+    out.failed ? `${out.failed} trang lỗi` : '',
+    out.skipped ? `bỏ qua ${out.skipped} trang vừa đo` : '',
+    out.left ? `còn ${out.left} trang chưa đo, bấm thêm lần nữa` : '',
+  ].filter(Boolean).join(', ')
+  const detail = [notes, out.reason].filter(Boolean).join('. ')
+  if (!out.measured) return { error: detail || 'Chưa đo được trang nào' }
+  return { ok: `Đã đo ${out.measured} trang${detail ? `. ${detail}` : ''}` }
 }
 
 const applySchema = z.object({

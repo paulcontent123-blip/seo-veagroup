@@ -1,6 +1,7 @@
 import { canonicalKey, isCannibal, isIndexed, isNoindex, NOT_INDEXED_MIN_AGE_DAYS, queryShares, type AuditPage } from './google-facts'
 import type { PageData } from './parse'
 import type { SiteChecks } from './site-checks'
+import { speedFindings } from './speed-facts'
 
 /** Ngưỡng theo quy ước phổ biến để tiêu đề/mô tả không bị cắt trên kết quả tìm kiếm; không phải quy định của Google. */
 export const TITLE_MIN = 15
@@ -22,6 +23,7 @@ export type IssueCode =
   | 'content_duplicate' | 'content_empty' | 'h1_length' | 'url_long' | 'image_name'
   | 'article_short' | 'article_headings' | 'article_images' | 'breadcrumb_missing'
   | 'not_indexed' | 'google_canonical_diff' | 'keyword_cannibal'
+  | 'speed_lcp' | 'speed_cls' | 'image_heavy'
 
 export interface Issue {
   code: IssueCode
@@ -61,6 +63,7 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   server_error: 'Máy chủ lỗi 5xx', no_internal_links: 'Không có liên kết nội bộ',
   bot_redirect: 'Người dùng và Googlebot đến hai địa chỉ khác nhau', bot_content: 'Googlebot thấy nội dung khác người dùng',
   not_indexed: 'Google chưa index', google_canonical_diff: 'Google chọn canonical khác', keyword_cannibal: 'Nhiều trang tranh một từ khóa',
+  speed_lcp: 'Nội dung chính hiện chậm', speed_cls: 'Bố cục bị nhảy', image_heavy: 'Ảnh quá nặng',
 }
 
 /** Lỗi của cả website (hiện một lần), không phải của từng trang. */
@@ -135,6 +138,9 @@ export const HOW_TO: Partial<Record<IssueCode, string>> = {
   not_indexed: 'Xem lý do Google đưa ra, sửa nguyên nhân (nội dung trùng hoặc mỏng, thiếu canonical, thiếu liên kết) rồi yêu cầu lập chỉ mục trong Search Console.',
   google_canonical_diff: 'So hai địa chỉ: gộp nội dung trùng (301) hoặc làm trang khác biệt rõ, thống nhất canonical, liên kết nội bộ và sitemap.',
   keyword_cannibal: 'Chọn một trang chính cho từ khóa; gộp trang còn lại (301) hoặc đổi nội dung, tiêu đề sang chủ đề khác và liên kết về trang chính.',
+  speed_lcp: 'Làm ảnh hoặc khối lớn đầu trang tải sớm và nhẹ hơn, giảm CSS và script chặn hiển thị, rút thời gian máy chủ phản hồi.',
+  speed_cls: 'Khai báo sẵn kích thước cho ảnh, video, khung nhúng; chừa chỗ cho banner và nội dung chèn sau.',
+  image_heavy: 'Nén ảnh, dùng WebP hoặc AVIF và đúng kích thước hiển thị, để mỗi ảnh còn từ 100 KB trở xuống.',
 }
 
 const RANK: Record<IssueSeverity, number> = { high: 0, medium: 1, low: 2 }
@@ -310,7 +316,8 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
     }
     if (p.canonical && badTarget.has(p.canonical)) add('canonical_target_bad', 'high', `Trang đích của canonical ${badTarget.get(p.canonical)}`, p.canonical)
 
-    const { google, sitemapSince } = p as AuditPage
+    const { google, sitemapSince, speed } = p as AuditPage
+    for (const f of speedFindings(speed ?? [])) add(f.code, f.severity, f.message, f.current)
     const index = google?.index
     if (index?.googleCanonical && p.canonical && !isNoindex(p.robots) && canonicalKey(index.googleCanonical) !== canonicalKey(p.canonical)) {
       add('google_canonical_diff', 'medium', `Google chọn canonical ${index.googleCanonical}, web khai báo ${p.canonical}`, index.googleCanonical)

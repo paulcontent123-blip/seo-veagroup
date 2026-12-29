@@ -116,7 +116,7 @@ describe('loadAudit', () => {
     const r = setup()
     await loadAudit(h.sb as SupabaseClient, 'a.com')
     expect(r.log).toHaveLength(1)
-    expect([...r.log[0]].sort()).toEqual(['gsc_page_queries', 'seo_index_status', 'seo_pages', 'seo_scans'])
+    expect([...r.log[0]].sort()).toEqual(['gsc_page_queries', 'seo_index_status', 'seo_pages', 'seo_scans', 'seo_speed'])
   })
 
   it('một web: dữ kiện của lượt quét mới nhất, từ khóa thật của đợt mới nhất, đúng web', async () => {

@@ -18,6 +18,8 @@ import { loadMode, loadServiceAccount } from '@/lib/google/store'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 import { loadScanSchedule } from '@/lib/jobs/seo-scan'
+import { loadSpeedRun, pageSpeedKey, SPEED_PROBLEM, type SpeedRun } from '@/lib/jobs/speed'
+import { fmtDateTime } from '@/lib/format'
 import { ALERT_TYPE_LIST } from '@/lib/settings/alert-types'
 
 const input = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-muted'
@@ -101,6 +103,10 @@ export default async function SettingsPage() {
   }
   const [openAlerts, scan] = me ? await Promise.all([repo.alerts(), createClient().then(loadScanSchedule)]) : [[], null]
 
+  // Chỉ lấy việc có khóa hay không; khóa không rời máy chủ. undefined: đọc lỗi; null: chưa đo theo lịch lần nào.
+  const hasSpeedKey = pageSpeedKey() !== undefined
+  const speedRun: SpeedRun | null | undefined = isAdmin ? await createClient().then(loadSpeedRun).catch(() => undefined) : null
+
   const allDomains = await listed
   const { params, disabled } = buildAlertConfig(ruleRows)
   const alertTypes = ALERT_TYPE_LIST.map(type => ({ type, enabled: !disabled.has(type), open: openAlerts.filter(a => a.type === type).length }))
@@ -136,6 +142,28 @@ export default async function SettingsPage() {
             {isAdmin ? <ScanScheduleForm schedule={scan.schedule} /> : <p className="text-xs text-muted">Chỉ quản trị viên được đổi lịch.</p>}
           </Card>
         </div>
+      )}
+
+      {isAdmin && (
+        <Card title="Đo tốc độ (PageSpeed)" sub="Số đo thử trên di động. Lịch đo mỗi đêm 03:00, 03:15, 03:30" badge={<Badge>{hasSpeedKey ? 'Đã có khóa' : 'Chưa có khóa'}</Badge>}>
+          <div className="space-y-1 text-xs">
+            {!hasSpeedKey && <p className="text-bad">{SPEED_PROBLEM.no_key}.</p>}
+            {speedRun === undefined ? <p className="text-bad">Không đọc được trạng thái đo. Tải lại trang để thử lại.</p>
+              : speedRun === null ? <p className="text-muted">Lần đo theo lịch gần nhất: chưa có dữ liệu.</p>
+              : (
+                <>
+                  <p>Lần đo theo lịch gần nhất: {fmtDateTime(speedRun.checkedAt)}</p>
+                  <p className="tabular text-muted">
+                    {speedRun.problem === 'no_table' || speedRun.problem === 'no_key'
+                      ? 'Lần này không đo trang nào.'
+                      : `Đo được ${speedRun.measured} trang · lỗi ${speedRun.failed} trang · còn ${speedRun.left} trang chưa đo`}
+                  </p>
+                  {speedRun.problem && <p className="text-bad">Vấn đề ở lần đó: {SPEED_PROBLEM[speedRun.problem]}.</p>}
+                </>
+              )}
+            <p className="text-faint">Nút “Đo ngay” ở trang Audit của từng web không tính vào số này.</p>
+          </div>
+        </Card>
       )}
 
       {me && (

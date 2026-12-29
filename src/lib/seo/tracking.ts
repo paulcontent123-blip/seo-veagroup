@@ -4,6 +4,7 @@ import { fixFieldOf, TEXT_FIX_CODES, type FixField } from './fixes'
 import { GOOGLE_CODES } from './google-facts'
 import { SITE_CODES, type Issue, type IssueCode, type IssueSeverity } from './rules'
 import type { SiteChecks } from './site-checks'
+import { SPEED_CODES } from './speed-facts'
 
 export type TrackStatus = 'open' | 'fixed' | 'reopened'
 export type FixedVia = 'dashboard' | 'ngoai'
@@ -80,6 +81,8 @@ export interface Observed {
   siteChecked: boolean | ((code: string) => boolean)
   /** Lỗi từ số liệu Google: có số mới hơn lần thấy lỗi không (xem `googleObserved`). Không truyền thì không kết luận đã sửa. */
   google?: (code: string, url: string, lastSeen: string) => boolean
+  /** Lỗi tốc độ: số đo mới đã đủ để nói đã sửa chưa (xem `speedObserved`). Không truyền thì không kết luận đã sửa. */
+  speed?: (code: string, url: string, lastSeen: string) => boolean
 }
 
 /**
@@ -107,6 +110,7 @@ const PAGE_FAIL_CODES: ReadonlySet<string> = new Set(['http_error', 'server_erro
 /** Lượt quét này có nhìn thấy "chỗ" của lỗi không. Không thấy thì lỗi biến mất cũng chưa chứng tỏ đã sửa. */
 function observable({ code, path, url, lastSeen }: TrackRow, o: Observed): boolean {
   if (GOOGLE_CODES.has(code)) return o.google?.(code, url, lastSeen) ?? false
+  if (SPEED_CODES.has(code)) return o.speed?.(code, url, lastSeen) ?? false
   if (SITE_CODES.has(code as IssueCode)) return typeof o.siteChecked === 'function' ? o.siteChecked(code) : o.siteChecked
   if (PAGE_FAIL_CODES.has(code)) return o.allPaths.has(path)
   return o.okPaths.has(path)

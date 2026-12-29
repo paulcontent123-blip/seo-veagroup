@@ -145,7 +145,7 @@ describe('fixWayOf: phân lỗi vào 3 cách sửa', () => {
   })
   it('tiêu đề, mô tả, noindex là cách 2; H1, ảnh, robots là cách 3', () => {
     for (const c of ['title_missing', 'desc_length', 'noindex', 'canonical_other_host']) expect(fixWayOf(c)).toBe(2)
-    for (const c of ['h1_missing', 'img_alt', 'robots_blocks', 'jsonld_missing', 'not_indexed', 'google_canonical_diff', 'keyword_cannibal']) expect(fixWayOf(c)).toBe(3)
+    for (const c of ['h1_missing', 'img_alt', 'robots_blocks', 'jsonld_missing', 'not_indexed', 'google_canonical_diff', 'keyword_cannibal', 'speed_lcp', 'speed_cls', 'image_heavy']) expect(fixWayOf(c)).toBe(3)
   })
 })
 

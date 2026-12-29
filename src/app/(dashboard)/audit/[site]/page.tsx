@@ -15,6 +15,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { AutoFixPanel } from '../AutoFixPanel'
 import { OnlyFix, SiteViews } from '../SiteViews'
+import { SpeedPanel } from '../SpeedPanel'
 import { TrackingPanel } from '../TrackingPanel'
 import { BatchFixButton, CheckInstallButton, RefreshAppliedButton, RevertBatchButton, RevertButton, ScanButton } from '../forms'
 import { fmtDateTime } from '@/lib/format'
@@ -126,6 +127,8 @@ export default async function SiteAuditPage({ params }: { params: Promise<{ site
           ))}</ul>
         </Panel></OnlyFix>
       )}
+
+      {!isDemo && <SpeedPanel site={site} pages={pages} isAdmin={isAdmin} />}
 
       <TrackingPanel site={site} crawled={crawlTimes(pages)} rows={tracking} canFix={canFix} />
 

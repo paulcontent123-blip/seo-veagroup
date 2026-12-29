@@ -11,14 +11,14 @@ import { isFixableSite } from '@/lib/seo/fixes'
 import { GUIDE } from '@/lib/seo/guide'
 import { findIssues, HOW_TO, ISSUE_LABEL, type IssueCode, type IssueSeverity } from '@/lib/seo/rules'
 import { DEMO_SITE, loadAudit } from '@/lib/seo/store'
-import { FIX_WAY_HELP, FIX_WAY_SHORT, fixWayOf, summarize } from '@/lib/seo/tracking'
+import { FIX_WAY_HELP, fixWayOf, summarize } from '@/lib/seo/tracking'
 import { loadTracking } from '@/lib/seo/tracking-io'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { IssueRows } from '../../IssueRows'
 import { BatchFixButton, ScanButton } from '../../forms'
 import { GoogleReread } from '../../TrackingPanel'
-import { WAY_CHIP } from '../../way-style'
+import { WAY_CHIP, wayName } from '../../way-style'
 
 export const maxDuration = 120   // một lượt Tự sửa trên web thật gồm vài lần quét và báo web làm mới (thay đổi 028)
 
@@ -74,7 +74,7 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ si
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="text-lg font-bold">{ISSUE_LABEL[code]}</h1>
             {mine.length > 0 && <span className={`rounded-md px-2 py-0.5 text-[11px] font-semibold ${SEV[severity].cls}`}>{SEV[severity].label}</span>}
-            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${WAY_CHIP[way]}`}>Cách {way} · {FIX_WAY_SHORT[way]}</span>
+            <span className={`rounded px-1.5 py-0.5 text-[11px] font-semibold ${WAY_CHIP[way]}`}>Cách {way} · {wayName(site, way)}</span>
           </div>
           <p className="text-xs text-muted">{name} · {mine.length > 0 ? `${mine.length} trang đang bị lỗi này` : 'hiện không còn trang nào bị lỗi này'}{criteria.length > 0 && <> · tiêu chí liên quan: {criteria.join(', ')}</>}</p>
         </div>

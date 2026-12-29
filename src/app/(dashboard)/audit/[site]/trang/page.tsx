@@ -16,6 +16,7 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { PageIssues } from '../../PageIssues'
 import { RevertButton, ScanButton } from '../../forms'
+import { PageSpeedPanel } from '../../SpeedPanel'
 import { GoogleReread } from '../../TrackingPanel'
 
 export const maxDuration = 120   // nút Sửa trên trang này có thể chạy cả một lượt Tự sửa (thay đổi 028)
@@ -227,9 +228,7 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
                   </div>
                 ))}</dl>}
             </Panel>
-            <Panel title="Tốc độ">
-              <p className="px-4 py-3 text-xs text-muted">Chưa đo. Cần khóa Google PageSpeed.</p>
-            </Panel>
+            <PageSpeedPanel site={site} page={page} />
           </div>
         )}
       </div>

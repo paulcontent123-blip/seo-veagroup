@@ -4,7 +4,8 @@ import { crawlSite, type Target } from './crawl'
 import { attachGoogle, type AuditPage } from './google-facts'
 import type { PageData, PageExtra } from './parse'
 import type { SiteChecks } from './site-checks'
-import { loadGoogleFacts, recordTracking } from './tracking-io'
+import { attachSpeed } from './speed-facts'
+import { loadGoogleFacts, loadSpeedFacts, recordTracking } from './tracking-io'
 
 export const DEMO_SITE = 'demo'
 export const appBaseUrl = () => process.env.APP_BASE_URL || 'http://localhost:3000'
@@ -97,9 +98,11 @@ async function loadChecks(sb: SupabaseClient, site?: string): Promise<Map<string
   return out
 }
 
-/** Trang đã quét kèm dữ kiện cấp website và số liệu Google, để truyền vào findIssues. */
+/** Trang đã quét kèm dữ kiện cấp website, số liệu Google và số đo tốc độ, để truyền vào findIssues. */
 export async function loadAudit(sb: SupabaseClient, site?: string, opts: { text?: boolean } = {}) {
-  const [rows, checks, google] = await Promise.all([loadPages(sb, site, opts.text ?? true), loadChecks(sb, site), loadGoogleFacts(sb, site)])
+  const [rows, checks, google, speed] = await Promise.all([
+    loadPages(sb, site, opts.text ?? true), loadChecks(sb, site), loadGoogleFacts(sb, site), loadSpeedFacts(sb, site),
+  ])
   const bySite = new Map<string, AuditPage[]>()
   for (const r of rows) {
     const c = checks.get(r.site)
@@ -109,7 +112,7 @@ export async function loadAudit(sb: SupabaseClient, site?: string, opts: { text?
     const list = bySite.get(r.site)
     if (list) list.push(page); else bySite.set(r.site, [page])
   }
-  for (const [s, pages] of bySite) attachGoogle(pages, google.get(s))
+  for (const [s, pages] of bySite) { attachGoogle(pages, google.get(s)); attachSpeed(pages, speed.get(s)) }
   return { rows, siteChecks: new Map([...checks].map(([k, v]) => [k, v.site ?? null])) }
 }
 

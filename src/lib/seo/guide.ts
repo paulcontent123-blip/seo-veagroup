@@ -129,5 +129,22 @@ export const GUIDE: Partial<Record<IssueCode, IssueGuide>> = {
   not_indexed: { why: 'Google chưa đưa trang vào chỉ mục nên trang không xuất hiện trên kết quả tìm kiếm.', steps: ['Đọc lý do Google đưa ra ở thông báo lỗi.', 'Mở Search Console → Kiểm tra URL để xem chi tiết.', 'Sửa nguyên nhân: "Trùng lặp" thì khai canonical; "Đã đọc nhưng chưa index" thì bổ sung nội dung riêng và thêm liên kết nội bộ tới trang.', 'Bấm Yêu cầu lập chỉ mục trong Search Console.'], verify: 'Google trả lời trang đã được index ở lần hỏi sau (mỗi trang hỏi lại khoảng 7 ngày một lần).' },
   google_canonical_diff: { why: 'Google coi một địa chỉ khác mới là bản chính, nên trang này có thể không lên kết quả.', steps: ['Mở cả hai địa chỉ và so nội dung.', 'Trùng thật: chuyển hướng 301 hoặc đổi canonical theo bản muốn giữ.', 'Khác nhau: làm nội dung khác biệt rõ; để canonical, liên kết nội bộ và sitemap cùng trỏ về một địa chỉ.'], verify: 'Google chọn đúng canonical web khai báo ở lần hỏi sau.' },
   keyword_cannibal: { why: 'Nhiều trang cùng hiện cho một từ khóa, chia nhau lượt hiển thị và click nên khó trang nào lên cao.', steps: ['Xem các trang và số của từng trang ở thông báo lỗi.', 'Chọn một trang chính cho từ khóa.', 'Trang còn lại: gộp vào trang chính (301), hoặc đổi tiêu đề và nội dung sang chủ đề khác rồi liên kết về trang chính.', 'Nếu từ khóa là tên thương hiệu thì nhiều trang cùng hiện là bình thường.'], verify: 'Sau các lần đồng bộ, trang đứng thứ hai còn dưới 20% lượt hiển thị của từ khóa (số gộp 28 ngày nên đổi chậm).' },
-  bot_content: { why: 'Nội dung hiện cho Googlebot khác nội dung người dùng thấy: dấu hiệu web bị chèn mã.', steps: ['Mở trang bằng Kiểm tra URL trong Search Console và rà mã lạ.', 'Quét mã độc, làm sạch và đổi mật khẩu.', 'Báo người phụ trách hạ tầng ngay.'], verify: 'Quét lại hết lỗi.' },
+  speed_lcp: {
+    why: 'Nội dung chính của trang (LCP) hiện chậm trên điện thoại. Google dùng chỉ số này để đánh giá trải nghiệm trang; người xem dễ bỏ đi. Đây là số đo thử từ máy chủ Google, không phải tốc độ người dùng ở Việt Nam.',
+    steps: ['Xem các việc nên làm do Google gợi ý ở khối tốc độ của web.', 'Ảnh lớn đầu trang: nén, dùng WebP hoặc AVIF, đúng kích thước, không tải lười (lazy) ảnh này.',
+      'Bớt CSS và script chặn hiển thị, bỏ plugin không dùng.', 'Bật bộ nhớ đệm hoặc CDN để máy chủ phản hồi nhanh hơn.'],
+    verify: 'Hai lần đo cách nhau ít nhất 12 giờ đều từ 2,5 giây trở xuống; tiến độ cập nhật ở lượt quét kế tiếp.',
+  },
+  speed_cls: {
+    why: 'Bố cục trang bị nhảy khi đang tải (CLS), người xem dễ bấm nhầm. Google dùng chỉ số này để đánh giá trải nghiệm trang. Đây là số đo thử.',
+    steps: ['Khai báo width và height (hoặc aspect-ratio) cho ảnh, video, khung nhúng.', 'Chừa sẵn chỗ cho banner, quảng cáo, thanh thông báo; không chèn thêm nội dung lên phía trên phần đang xem.',
+      'Font tải sau làm chữ co giãn: tải sớm font hoặc chọn font dự phòng cùng cỡ.'],
+    verify: 'Hai lần đo cách nhau ít nhất 12 giờ đều từ 0,1 trở xuống; tiến độ cập nhật ở lượt quét kế tiếp.',
+  },
+  image_heavy: {
+    why: 'Ảnh trên 100 KB làm trang tải chậm, nhất là trên mạng di động. Mốc 100 KB là thông lệ theo tài liệu kế hoạch, không phải quy định của Google.',
+    steps: ['Xem tên và dung lượng ảnh ở thông báo lỗi.', 'Nén ảnh, đổi sang WebP hoặc AVIF, thu về đúng kích thước hiển thị.', 'Tải lên lại và thay ảnh trong trang.'],
+    verify: 'Lần đo thành công sau đó không còn ảnh trên 100 KB; tiến độ cập nhật ở lượt quét kế tiếp.',
+  },
+  bot_content: { why:'Nội dung hiện cho Googlebot khác nội dung người dùng thấy: dấu hiệu web bị chèn mã.', steps: ['Mở trang bằng Kiểm tra URL trong Search Console và rà mã lạ.', 'Quét mã độc, làm sạch và đổi mật khẩu.', 'Báo người phụ trách hạ tầng ngay.'], verify: 'Quét lại hết lỗi.' },
 }

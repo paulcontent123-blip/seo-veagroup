@@ -49,8 +49,8 @@ export function TrackingPanel({ site, rows, canFix, crawled }: { site: string; c
   const fixed = rows.filter(r => r.status === 'fixed').sort((a, b) => (b.fixedAt ?? '').localeCompare(a.fixedAt ?? ''))
   const reopened = rows.filter(r => r.status === 'reopened')
   const waiting = rows.filter(r => r.status !== 'fixed' && r.unseenScans > 0)
-  // Lỗi cách 2 và 3 còn mở là việc đang chờ người: hệ thống không tự làm được nốt.
-  const waitingPeople = rows.filter(r => r.status !== 'fixed' && fixWayOf(r.code) !== 1).length
+  // Lỗi cách 2 và 3 còn mở là việc đang chờ người: hệ thống không tự làm được nốt. Web chưa cài gói thì mọi lỗi còn mở đều chờ người.
+  const waitingPeople = rows.filter(r => r.status !== 'fixed' && (!canFix || fixWayOf(r.code) !== 1)).length
 
   return (
     <Panel title="Tiến độ sửa lỗi" sub="Đã sửa / (đã sửa + còn mở), tính từ lần quét đầu tiên được theo dõi. Lỗi quay lại tính là còn mở.">

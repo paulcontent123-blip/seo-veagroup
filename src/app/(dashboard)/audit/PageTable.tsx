@@ -4,8 +4,8 @@ import { useState } from 'react'
 import { Panel } from '@/components/ui'
 import { fmtDateTime, fmtNum, fmtPos } from '@/lib/format'
 import { pageHref, readablePath, type PageRow } from '@/lib/seo/by-page'
-import { FIX_WAY_SHORT, type FixWay } from '@/lib/seo/tracking'
-import { WAY_CHIP } from './way-style'
+import type { FixWay } from '@/lib/seo/tracking'
+import { BY_HAND, isByHand, WAY_CHIP, wayName } from './way-style'
 
 type Row = Omit<PageRow, 'issues'> & { count: number }
 const WAYS: FixWay[] = [1, 2, 3]
@@ -62,8 +62,12 @@ export function PageTable({ site, rows, common, scanned, noAccess, times }: { si
                   <td className="px-2">
                     {r.count === 0 ? <span className="text-xs text-ok">Không có lỗi</span> : (
                       <div className="flex flex-wrap gap-1">{WAYS.filter(w => r.ways[w] > 0).map(w => (
-                        <span key={w} title={FIX_WAY_SHORT[w]} className={`tabular whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${WAY_CHIP[w]}`}>Cách {w}: {r.ways[w]}</span>
-                      ))}</div>
+                        <span key={w} title={wayName(site, w)} className={`tabular whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${WAY_CHIP[w]}`}>Cách {w}: {r.ways[w]}</span>
+                      ))}
+                        {WAYS.some(w => r.ways[w] > 0 && isByHand(site, w)) && (
+                          <span className="basis-full text-[11px] text-warn">Cách {WAYS.filter(w => r.ways[w] > 0 && isByHand(site, w)).join(', ')}: {BY_HAND}</span>
+                        )}
+                      </div>
                     )}
                   </td>
                   <td className="tabular whitespace-nowrap px-2 text-xs text-muted">{r.fixed + r.open > 0 ? `${r.fixed}/${r.fixed + r.open}` : '–'}</td>

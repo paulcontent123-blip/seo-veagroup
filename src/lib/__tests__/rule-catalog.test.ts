@@ -34,6 +34,12 @@ describe('bảng quy tắc hiển thị khớp luật đang chạy', () => {
       queries: [], siteQueries: [q('https://a.com/x'), q('https://a.com/y')],
     }
     pages.push(home)
+    // Ví dụ cho các luật tốc độ (035): hai lần đo cách một ngày cùng vượt ngưỡng nặng, có ảnh trên 100 KB.
+    const slow: AuditPage = parsePage('<p>x</p>', 'https://a.com/cham', 200)
+    slow.speed = ['2026-12-21T00:00:00Z', '2026-12-20T00:00:00Z'].map(testedAt => ({
+      url: slow.url, testedAt, performance: 20, lcpMs: 6000, cls: 0.5, images: [{ url: 'https://a.com/to.jpg', bytes: 200_000 }], tips: [], field: null, error: null,
+    }))
+    pages.push(slow)
     const robots = { status: 200, html: false, bytes: 10, sitemaps: [], blockedGoogle: ['/'], blockedBing: ['/'] }
     const base = { origin: 'https://a.com', certs: [], http: [], badCanonicals: [] }
     const found = [

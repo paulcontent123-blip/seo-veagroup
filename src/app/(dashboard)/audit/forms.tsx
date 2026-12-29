@@ -1,7 +1,7 @@
 'use client'
 import { useActionState, useState } from 'react'
 import { withToast } from '@/components/toast'
-import { applyFix, applyFixBatch, applyOverride, checkInstall, refreshApplied, revertBatch, revertOverride, scanSite, setAutoFix, type AuditState } from './actions'
+import { applyFix, applyFixBatch, applyOverride, checkInstall, measureSpeed, refreshApplied, revertBatch, revertOverride, scanSite, setAutoFix, type AuditState } from './actions'
 
 const btn = 'rounded-lg border border-line px-3 py-1.5 text-xs hover:bg-line/50 disabled:opacity-50'
 const primary = 'rounded-lg bg-accent px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90 disabled:opacity-60'
@@ -16,6 +16,18 @@ export function ScanButton({ site, label = 'Quét', strong }: { site: string; la
     <form action={action} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="site" value={site} />
       <button disabled={pending} className={strong ? primary : btn}>{pending ? 'Đang quét…' : label}</button>
+    </form>
+  )
+}
+
+/** "Đo ngay" tốc độ cả web (035); một lần đo có thể hơn một phút. */
+export function MeasureSpeedButton({ site }: { site: string }) {
+  const [, action, pending] = useActionState<AuditState, FormData>(notify(measureSpeed), null)
+  return (
+    <form action={action} className="shrink-0">
+      <input type="hidden" name="site" value={site} />
+      <button disabled={pending} className={btn}>{pending ? 'Đang đo…' : 'Đo ngay'}</button>
+      <span role="status" className="block text-[11px] text-muted">{pending ? 'Có thể hơn một phút' : ''}</span>
     </form>
   )
 }
