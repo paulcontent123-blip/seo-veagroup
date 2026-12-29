@@ -5,10 +5,10 @@ import type { PageData } from './parse'
 import { SITE_CODES, type Issue, type IssueCode } from './rules'
 import { fixWayOf, type FixWay, type TrackRow } from './tracking'
 
-export interface PageRow {
+export interface PageRow<I = Issue> {
   path: string
   title: string | null
-  issues: Issue[]
+  issues: I[]
   high: number
   medium: number
   ways: Record<FixWay, number>
@@ -85,24 +85,16 @@ export const pageHref = (site: string, path: string) => `/audit/${site}/trang?pa
 /** Đường dẫn cho người đọc: bỏ mã hóa %C3%A1… Chuỗi mã hóa hỏng thì giữ nguyên. */
 export const readablePath = (path: string) => { try { return decodeURIComponent(path) } catch { return path } }
 
-const countWays = (issues: Issue[]) => {
+const countWays = (issues: Pick<Issue, 'code'>[]) => {
   const w: Record<FixWay, number> = { 1: 0, 2: 0, 3: 0 }
   for (const i of issues) w[fixWayOf(i.code)]++
   return w
 }
 
-/**
- * Chia lỗi về từng trang. Lỗi của cả web (robots.txt, chứng chỉ, http…) để riêng ở `common`, nên tổng lỗi các trang cộng `common`
- * luôn bằng số lỗi đưa vào. Trang không có lỗi vẫn có một dòng.
- */
-export function groupByPage(pages: PageData[], issues: Issue[], tracking: TrackRow[] | null): { rows: PageRow[]; common: Issue[] } {
-  const byPath = new Map<string, { title: string | null; google: PageGoogleSummary; issues: Issue[] }>()
-  for (const p of pages) if (!byPath.has(p.path)) byPath.set(p.path, { title: p.title, google: googleSummary(p), issues: [] })
-  const common: Issue[] = []
-  for (const i of issues) {
-    const page = SITE_CODES.has(i.code) ? undefined : byPath.get(i.path)
-    if (page) page.issues.push(i); else common.push(i)
-  }
+/** Phần của một dòng trang không phụ thuộc bộ lọc: đủ nhỏ để gửi xuống trình duyệt (không có chữ của trang). */
+export type PageBase = Pick<PageRow, 'path' | 'title' | 'google' | 'fixed' | 'open'>
+
+export function pageBases(pages: PageData[], tracking: TrackRow[] | null): PageBase[] {
   const progress = new Map<string, { fixed: number; open: number }>()
   for (const r of tracking ?? []) {
     if (SITE_CODES.has(r.code as IssueCode)) continue
@@ -110,12 +102,34 @@ export function groupByPage(pages: PageData[], issues: Issue[], tracking: TrackR
     if (r.status === 'fixed') p.fixed++; else p.open++
     progress.set(r.path, p)
   }
-  const rows = [...byPath].map(([path, p]) => {
-    const high = p.issues.filter(i => i.severity === 'high').length
-    return { path, title: p.title, google: p.google, issues: p.issues, high, medium: p.issues.length - high, ways: countWays(p.issues), ...(progress.get(path) ?? { fixed: 0, open: 0 }) }
+  const byPath = new Map<string, PageBase>()
+  for (const p of pages) {
+    if (!byPath.has(p.path)) byPath.set(p.path, { path: p.path, title: p.title, google: googleSummary(p), ...(progress.get(p.path) ?? { fixed: 0, open: 0 }) })
+  }
+  return [...byPath.values()]
+}
+
+/**
+ * Chia lỗi về từng trang. Lỗi của cả web (robots.txt, chứng chỉ, http…) để riêng ở `common`, nên tổng lỗi các trang cộng `common`
+ * luôn bằng số lỗi đưa vào. Trang không có lỗi vẫn có một dòng.
+ */
+export function assignIssues<I extends Pick<Issue, 'code' | 'severity' | 'path'>>(bases: PageBase[], issues: I[]): { rows: PageRow<I>[]; common: I[] } {
+  const byPath = new Map(bases.map(b => [b.path, [] as I[]]))
+  const common: I[] = []
+  for (const i of issues) {
+    const own = SITE_CODES.has(i.code) ? undefined : byPath.get(i.path)
+    if (own) own.push(i); else common.push(i)
+  }
+  const rows = bases.map(b => {
+    const own = byPath.get(b.path) ?? []
+    const high = own.filter(i => i.severity === 'high').length
+    return { ...b, issues: own, high, medium: own.length - high, ways: countWays(own) }
   })
   return { rows: rows.sort((a, b) => b.high - a.high || b.medium - a.medium || a.path.localeCompare(b.path)), common }
 }
+
+export const groupByPage = (pages: PageData[], issues: Issue[], tracking: TrackRow[] | null): { rows: PageRow[]; common: Issue[] } =>
+  assignIssues(pageBases(pages, tracking), issues)
 
 /** Tìm trang theo đường dẫn trên địa chỉ; người gõ tay có thể dùng dấu tiếng Việt chưa mã hóa. */
 export function findPage(pages: PageData[], path: string): PageData | undefined {

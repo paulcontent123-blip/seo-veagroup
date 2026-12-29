@@ -38,32 +38,36 @@ export function PageTable({ site, rows, common, scanned, noAccess, times }: { si
       )}
       {shown.length === 0 ? <p className="p-8 text-center text-sm text-muted">{needle ? 'Không có trang nào khớp.' : 'Không có trang nào có lỗi ở bộ lọc này.'}</p> : (
         <div className="overflow-x-auto">
-          <table className="w-full text-[13px]">
+          {/* Độ rộng cột cố định để tiêu đề dài không đẩy bảng tràn ngang; cột Trang nhận phần còn lại.
+              Dưới xl bảng phải cuộn, nên nút "Xem trang" chuyển vào cột Trang để khỏi bị khuất. */}
+          <table className="w-full min-w-[824px] table-fixed text-[13px] xl:min-w-[920px]">
             <thead>
               <tr className="border-b border-line text-left">
-                <th className="px-4">Trang</th><th className="px-3 text-right">High</th><th className="px-3 text-right">Medium</th>
-                <th className="px-3">Cần ai làm</th><th className="px-3">Đã sửa</th>
-                <th className="px-2">Index</th><th className="px-2 text-right">Click</th><th className="px-2 text-right">Hiển thị</th><th className="px-2 text-right">Vị trí</th><th className="px-4" />
+                <th className="px-4">Trang</th><th className="w-14 px-2 text-right">High</th><th className="w-20 px-2 text-right">Medium</th>
+                <th className="w-28 px-2">Cần ai làm</th><th className="w-20 px-2">Đã sửa</th>
+                <th className="w-24 px-2">Index</th><th className="w-16 px-2 text-right">Click</th><th className="w-20 px-2 text-right">Hiển thị</th><th className="w-16 px-2 text-right">Vị trí</th>
+                <th className="hidden w-24 px-2 xl:table-cell"><span className="sr-only">Mở trang</span></th>
               </tr>
             </thead>
             <tbody>
               {shown.map(r => (
                 <tr key={r.path} className="border-b border-line/60 last:border-0 hover:bg-line/30">
-                  <td className="max-w-64 px-4">
+                  <td className="px-4">
                     <Link href={pageHref(site, r.path)} className="break-all font-medium hover:text-accent">{readablePath(r.path)}</Link>
-                    <div className="truncate text-[11px] text-muted">{r.title ?? '(chưa có tiêu đề)'}</div>
+                    <div title={r.title ?? undefined} className="truncate text-[11px] text-muted">{r.title ?? '(chưa có tiêu đề)'}</div>
+                    <Link href={pageHref(site, r.path)} aria-label={`Xem trang ${readablePath(r.path)}`} className="text-xs text-accent hover:underline xl:hidden">Xem trang ›</Link>
                   </td>
-                  <td className={`px-3 text-right font-semibold ${r.high ? 'text-bad' : 'text-faint'}`}>{r.high}</td>
-                  <td className={`px-3 text-right ${r.medium ? 'text-warn' : 'text-faint'}`}>{r.medium}</td>
-                  <td className="px-3">
+                  <td className={`px-2 text-right font-semibold ${r.high ? 'text-bad' : 'text-faint'}`}>{r.high}</td>
+                  <td className={`px-2 text-right ${r.medium ? 'text-warn' : 'text-faint'}`}>{r.medium}</td>
+                  <td className="px-2">
                     {r.count === 0 ? <span className="text-xs text-ok">Không có lỗi</span> : (
                       <div className="flex flex-wrap gap-1">{WAYS.filter(w => r.ways[w] > 0).map(w => (
                         <span key={w} title={FIX_WAY_SHORT[w]} className={`tabular whitespace-nowrap rounded px-1.5 py-0.5 text-[11px] font-semibold ${WAY_CHIP[w]}`}>Cách {w}: {r.ways[w]}</span>
                       ))}</div>
                     )}
                   </td>
-                  <td className="tabular whitespace-nowrap px-3 text-xs text-muted">{r.fixed + r.open > 0 ? `${r.fixed}/${r.fixed + r.open}` : '–'}</td>
-                  {noAccess ? <td colSpan={4} className="px-3 text-[11px] text-faint">Chưa có quyền Search Console</td> : (
+                  <td className="tabular whitespace-nowrap px-2 text-xs text-muted">{r.fixed + r.open > 0 ? `${r.fixed}/${r.fixed + r.open}` : '–'}</td>
+                  {noAccess ? <td colSpan={4} className="px-2 text-[11px] text-faint">Chưa có quyền Search Console</td> : (
                     <>
                       <td className="px-2 text-xs">
                         {r.google.index === null ? <span title="Chưa tới lượt hỏi Google" className="whitespace-nowrap text-faint">Chưa hỏi</span> : (
@@ -75,7 +79,7 @@ export function PageTable({ site, rows, common, scanned, noAccess, times }: { si
                       <td className="tabular whitespace-nowrap px-2 text-right">{num(r.google.position, fmtPos)}</td>
                     </>
                   )}
-                  <td className="px-4 text-end"><Link href={pageHref(site, r.path)} className="whitespace-nowrap text-xs text-accent hover:underline">Xem trang ›</Link></td>
+                  <td className="hidden px-2 text-end xl:table-cell"><Link href={pageHref(site, r.path)} className="whitespace-nowrap text-xs text-accent hover:underline">Xem trang ›</Link></td>
                 </tr>
               ))}
             </tbody>

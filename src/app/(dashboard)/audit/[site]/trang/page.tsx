@@ -118,17 +118,21 @@ export default async function PageDetail({ params, searchParams }: { params: Pro
   const repo = await getRepo()
   if (!repo.tasksSupported) notFound()
   const isDemo = site === DEMO_SITE
-  const domain = isDemo ? null : (await repo.listDomains()).find(d => d.hostname === site)
-  if (!isDemo && !domain) notFound()
-  if (!path) redirect(`/audit/${site}?view=trang`)
-  const name = domain?.displayName ?? 'Site mẫu'
   const canFix = isFixableSite(site)
 
-  const sb = await createClient()
-  const [me, scans, audit, tracking, applied, gsc] = await Promise.all([
+  // Danh sách web và dữ liệu đọc cùng lúc; web không tồn tại vẫn ra 404 (xét trước khi nhận dữ liệu).
+  const domainP = isDemo ? Promise.resolve(undefined) : repo.listDomains().then(list => list.find(d => d.hostname === site))
+  // Thiếu `path` thì chỉ chuyển hướng, không đọc dữ liệu.
+  const dataP = !path ? null : createClient().then(sb => Promise.all([
     getSessionProfile(), loadLatestScans(sb, site), loadAudit(sb, site), loadTracking(sb, site), canFix ? loadApplied(sb, site) : Promise.resolve([]),
     isDemo ? Promise.resolve({ data: null }) : sb.from('domains').select('gsc_site_url').eq('hostname', site).maybeSingle(),
-  ])
+  ]))
+  void dataP?.catch(() => {})   // ra 404 thì lỗi đọc dữ liệu không được thành lỗi chưa xử lý
+  const domain = await domainP
+  if (!isDemo && !domain) notFound()
+  if (!path || !dataP) redirect(`/audit/${site}?view=trang`)
+  const name = domain?.displayName ?? 'Site mẫu'
+  const [me, scans, audit, tracking, applied, gsc] = await dataP
   const isAdmin = me?.role === 'admin'
   const scan = scans.get(site)
   const pages = audit.rows.map(r => r.page)

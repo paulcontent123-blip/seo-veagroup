@@ -39,15 +39,18 @@ export default async function IssueDetailPage({ params }: { params: Promise<{ si
   const repo = await getRepo()
   if (!repo.tasksSupported) notFound()
   const isDemo = site === DEMO_SITE
-  const domain = isDemo ? null : (await repo.listDomains()).find(d => d.hostname === site)
-  if (!isDemo && !domain) notFound()
-  const name = domain?.displayName ?? 'Site mẫu'
   const canFix = isFixableSite(site)
 
-  const sb = await createClient()
-  const [me, audit, tracking, applied] = await Promise.all([
+  // Danh sách web và dữ liệu đọc cùng lúc; web không tồn tại vẫn ra 404 (xét trước khi nhận dữ liệu).
+  const domainP = isDemo ? Promise.resolve(undefined) : repo.listDomains().then(list => list.find(d => d.hostname === site))
+  const dataP = createClient().then(sb => Promise.all([
     getSessionProfile(), loadAudit(sb, site), loadTracking(sb, site), canFix ? loadApplied(sb, site) : Promise.resolve([]),
-  ])
+  ]))
+  void dataP.catch(() => {})   // ra 404 thì lỗi đọc dữ liệu không được thành lỗi chưa xử lý
+  const domain = await domainP
+  if (!isDemo && !domain) notFound()
+  const name = domain?.displayName ?? 'Site mẫu'
+  const [me, audit, tracking, applied] = await dataP
   const isAdmin = me?.role === 'admin'
   const pages = audit.rows.map(r => r.page)
   const allIssues = findIssues(pages, audit.siteChecks.get(site))

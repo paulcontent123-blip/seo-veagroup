@@ -69,7 +69,7 @@ interface IndexDbRow {
   site: string; url: string; verdict: string | null; coverage_state: string | null; google_canonical: string | null
   user_canonical: string | null; last_crawl_time: string | null; checked_at: string
 }
-interface QueryDbRow { domain_id: string; page: string; query: string; clicks: number; impressions: number; position: number | string; synced_at: string }
+interface QueryDbRow { domain_id: string; page: string; query: string; clicks: number; impressions: number; position: number | string; synced_at: string; domains: { hostname: string } | null }
 
 /** Số liệu Google đã đồng bộ, theo từng web. Bỏ dòng mô phỏng (NT-1). */
 export async function loadGoogleFacts(sb: SupabaseClient, site?: string): Promise<Map<string, SiteFacts>> {
@@ -91,21 +91,16 @@ export async function loadGoogleFacts(sb: SupabaseClient, site?: string): Promis
   }
 
   const queries = async () => {
-    const domains = await readFacts<{ id: string; hostname: string }>('domains', (from, to) => {
-      const q = sb.from('domains').select('id, hostname')
-      return (site ? q.eq('hostname', site) : q).order('hostname').range(from, to)
-    })
-    if (!domains.length) return
-    const hosts = new Map(domains.map(d => [d.id, d.hostname]))
+    // Tên web lấy kèm qua khóa ngoại: một lượt gọi, không phải đọc domains trước rồi mới đọc từ khóa.
     const rows = await readFacts<QueryDbRow>('gsc_page_queries', (from, to) => {
-      const q = sb.from('gsc_page_queries').select('domain_id, page, query, clicks, impressions, position, synced_at').eq('source', 'gsc')
-      return (site ? q.eq('domain_id', domains[0].id) : q).order('domain_id').order('page').order('query').range(from, to)
+      const q = sb.from('gsc_page_queries').select('domain_id, page, query, clicks, impressions, position, synced_at, domains!inner(hostname)').eq('source', 'gsc')
+      return (site ? q.eq('domains.hostname', site) : q).order('domain_id').order('page').order('query').range(from, to)
     })
     // Chỉ lấy đợt đồng bộ mới nhất của mỗi web, phòng khi dòng cũ chưa xóa được.
     const latest = new Map<string, number>()
     for (const r of rows) latest.set(r.domain_id, Math.max(latest.get(r.domain_id) ?? 0, Date.parse(r.synced_at)))
     for (const r of rows) {
-      const host = hosts.get(r.domain_id)
+      const host = r.domains?.hostname
       if (!host || Date.parse(r.synced_at) !== latest.get(r.domain_id)) continue
       of(host).queries.push({ page: r.page, query: r.query, clicks: r.clicks, impressions: r.impressions, position: Number(r.position), syncedAt: r.synced_at })
     }
