@@ -21,6 +21,9 @@ describe('bảng quy tắc hiển thị khớp luật đang chạy', () => {
     pages.push(parsePage('<link rel="canonical" href="https://a.com/ds">', 'https://a.com/ds?page=2', 200))
     pages.at(-1)!.extra!.analytics = false
     for (const n of [1, 2, 3]) pages.push(parsePage('<link rel="canonical" href="https://a.com/">', `https://a.com/con-${n}`, 200))
+    // Ví dụ cho các luật của thay đổi 031: hai bài viết cùng chữ, H1 và đường dẫn dài, ảnh đặt tên theo máy.
+    const article = `<meta property="og:type" content="article"><h1>${'a'.repeat(61)}</h1><p>${'chữ '.repeat(60)}</p><img src="/IMG_1.jpg">`
+    for (const n of [1, 2]) pages.push(parsePage(article, `https://a.com/${'d'.repeat(70)}${n}`, 200))
     const robots = { status: 200, html: false, bytes: 10, sitemaps: [], blockedGoogle: ['/'], blockedBing: ['/'] }
     const base = { origin: 'https://a.com', certs: [], http: [], badCanonicals: [] }
     const found = [

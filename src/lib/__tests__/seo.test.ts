@@ -11,8 +11,8 @@ const good = `<!doctype html><html lang="vi"><head>
 <meta name="description" content="Hướng dẫn tra cứu mã số thuế cá nhân và doanh nghiệp nhanh, đúng quy định hiện hành.">
 <link rel="canonical" href="/tra-cuu">
 <meta property="og:title" content="x"><meta property="og:image" content="/a.png">
-<script type="application/ld+json">{"@graph":[{"@type":"Organization"},{"@type":["Article","FAQPage"]}]}</script>
-</head><body><h1>Tra cứu mã số thuế</h1><a href="/bang-gia">Bảng giá</a><p>Đoạn văn đầu tiên đủ dài để làm nguyên liệu gợi ý mô tả trang này.</p><img src="a" alt=""><img src="b" alt="b"></body></html>`
+<script type="application/ld+json">{"@graph":[{"@type":"Organization"},{"@type":["Product","FAQPage"]}]}</script>
+</head><body><h1>Tra cứu mã số thuế</h1><a href="/bang-gia">Bảng giá</a><p>Đoạn văn đầu tiên đủ dài để làm nguyên liệu gợi ý mô tả trang này.</p><p>${'Nội dung trang thường. '.repeat(15)}</p><img src="a" alt=""><img src="b" alt="b"></body></html>`
 
 describe('parsePage', () => {
   it('đọc đúng các trường; canonical tương đối thành tuyệt đối; alt rỗng vẫn tính là có', () => {
@@ -20,7 +20,7 @@ describe('parsePage', () => {
     expect(p.title).toBe('Tra cứu mã số thuế nhanh và chính xác')
     expect(p.h1).toEqual(['Tra cứu mã số thuế'])
     expect(p.canonical).toBe('https://a.com/tra-cuu')
-    expect([...p.jsonld].sort()).toEqual(['Article', 'FAQPage', 'Organization'])
+    expect([...p.jsonld].sort()).toEqual(['FAQPage', 'Organization', 'Product'])
     expect([p.images, p.imagesNoAlt]).toEqual([2, 0])
     expect(findIssues([p]).map(i => i.code)).toEqual(['canonical_not_https'])
   })

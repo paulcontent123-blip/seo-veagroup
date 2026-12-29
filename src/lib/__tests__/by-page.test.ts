@@ -8,7 +8,7 @@ import type { TrackRow } from '../seo/tracking'
 const url = (p: string) => `https://a.com${p}`
 const good = `<html lang="vi"><head><title>Dịch vụ booking KOL uy tín</title><meta name="description" content="${'Mô tả đủ dài cho trang dịch vụ này. '.repeat(2)}">
 <meta name="viewport" content="width=device-width"><link rel="canonical" href="${url('/tot')}"><meta property="og:title" content="x"><meta property="og:image" content="x">
-<script type="application/ld+json">{"@type":"Article"}</script></head><body><h1>Một H1</h1><a href="/">Trang chủ</a><script src="https://www.googletagmanager.com/gtag/js?id=G-ABCDEFGH12"></script></body></html>`
+<script type="application/ld+json">{"@type":"Service"}</script></head><body><h1>Một H1</h1><p>${'Nội dung trang dịch vụ. '.repeat(12)}</p><a href="/">Trang chủ</a><script src="https://www.googletagmanager.com/gtag/js?id=G-ABCDEFGH12"></script></body></html>`
 const pages = [parsePage(good, url('/tot'), 200), parsePage('<p>x</p>', url('/xau'), 200), parsePage('<p>x</p>', url('/tin-t%E1%BB%A9c?page=2'), 200)]
 const site = {
   origin: 'https://a.com', robots: { status: 404, html: false, bytes: 0, sitemaps: [], blockedGoogle: [], blockedBing: [] }, certs: [], badCanonicals: [],

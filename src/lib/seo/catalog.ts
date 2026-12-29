@@ -1,5 +1,5 @@
 // Mô tả bộ luật quét trang để hiển thị. Mức độ phải khớp với findIssues (có test canh).
-import { DESC_MAX, DESC_MIN, BOT_ONLY_HOSTS_MIN, HOME_CANONICAL_MIN, SSL_HIGH_DAYS, SSL_WARN_DAYS, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
+import { ARTICLE_MIN_H2, ARTICLE_MIN_IMAGES, ARTICLE_MIN_WORDS, CONTENT_MIN_WORDS, H1_MAX, URL_PATH_MAX, DESC_MAX, DESC_MIN, BOT_ONLY_HOSTS_MIN, HOME_CANONICAL_MIN, SSL_HIGH_DAYS, SSL_WARN_DAYS, TITLE_MAX, TITLE_MIN, type IssueCode, type IssueSeverity } from './rules'
 
 export interface RuleInfo {
   code: IssueCode
@@ -45,7 +45,16 @@ const BASE: Omit<RuleInfo, 'criteria'>[] = [
   { code: 'mixed_content', severity: 'medium', google: true, condition: 'Trang https tải ảnh, script, CSS hoặc iframe qua http' },
   { code: 'robots_no_sitemap', severity: 'low', google: true, condition: 'robots.txt không khai báo Sitemap:, khai báo không đầy đủ hoặc sitemap không mở được' },
   { code: 'lang_missing', severity: 'low', google: false, condition: 'Thẻ <html> không có lang (không kiểm đúng ngôn ngữ)' },
-  { code: 'url_format', severity: 'low', google: true, condition: 'Đường dẫn có gạch dưới hoặc chữ hoa' },
+  { code: 'url_format', severity: 'low', google: true, condition: 'Đường dẫn có gạch dưới, chữ hoa, dấu tiếng Việt, hai gạch ngang liền nhau hoặc gạch ngang ở cuối' },
+  { code: 'content_duplicate', severity: 'high', google: true, condition: `Phần chữ trong HTML trùng hoàn toàn với trang khác của cùng web (từ ${CONTENT_MIN_WORDS} từ)` },
+  { code: 'content_empty', severity: 'medium', google: false, condition: `Dưới ${CONTENT_MIN_WORDS} từ trong HTML máy chủ trả về (trừ trang noindex)` },
+  { code: 'h1_length', severity: 'low', google: false, condition: `H1 dài hơn ${H1_MAX} ký tự` },
+  { code: 'url_long', severity: 'low', google: true, condition: `Phần sau tên miền (đã giải mã, không tính tham số) dài hơn ${URL_PATH_MAX} ký tự; con số này lấy từ tài liệu kế hoạch` },
+  { code: 'image_name', severity: 'low', google: true, condition: 'Ảnh trong nội dung có tên kiểu IMG_1234, chỉ có số hoặc chuỗi mã' },
+  { code: 'article_short', severity: 'low', google: false, condition: `Bài viết dưới ${ARTICLE_MIN_WORDS} từ` },
+  { code: 'article_headings', severity: 'low', google: false, condition: `Bài viết dưới ${ARTICLE_MIN_H2} thẻ H2` },
+  { code: 'article_images', severity: 'low', google: false, condition: `Bài viết dưới ${ARTICLE_MIN_IMAGES} ảnh trong nội dung` },
+  { code: 'breadcrumb_missing', severity: 'low', google: true, condition: 'Bài viết không có breadcrumb trong HTML lẫn JSON-LD' },
   { code: 'home_schema', severity: 'low', google: false, condition: 'Trang chủ thiếu JSON-LD Organization hoặc WebSite' },
   { code: 'canonical_to_home', severity: 'high', google: true, condition: `Từ ${HOME_CANONICAL_MIN} trang con trở lên cùng canonical về trang chủ` },
   { code: 'canonical_pagination', severity: 'medium', google: true, condition: 'Trang 2 trở đi (?page=, /page/) canonical về trang khác số' },

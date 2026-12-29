@@ -27,12 +27,12 @@ function tagsOf(p: PageData, issues: Issue[]) {
     row('Mã trạng thái', p.status === null ? null : String(p.status), ['http_error', 'server_error']),
     row('Tiêu đề', p.title, ['title_missing', 'title_length', 'title_duplicate'], p.title ? `${p.title.length} ký tự, nên ${TITLE_MIN}–${TITLE_MAX}` : undefined),
     row('Mô tả', p.description, ['desc_missing', 'desc_length', 'desc_duplicate'], p.description ? `${p.description.length} ký tự, nên ${DESC_MIN}–${DESC_MAX}` : undefined),
-    row('H1', p.h1.join(' | ') || null, ['h1_missing', 'h1_multiple'], p.h1.length > 1 ? `${p.h1.length} thẻ` : undefined),
+    row('H1', p.h1.join(' | ') || null, ['h1_missing', 'h1_multiple', 'h1_length'], p.h1.length > 1 ? `${p.h1.length} thẻ` : undefined),
     row('Canonical', p.canonical, ['canonical_missing', 'canonical_other_host', 'canonical_not_self', 'canonical_not_https', 'canonical_multiple', 'canonical_target_bad', 'canonical_pagination', 'canonical_to_home']),
     row('Cho Google lập chỉ mục', p.robots ?? 'Có (không khai báo gì thêm)', ['noindex', 'snippet_blocked', 'robots_meta_multiple']),
     row('Thẻ chia sẻ', [p.ogTitle && 'tiêu đề', p.hasOgImage && 'ảnh'].filter(Boolean).join(', ') || null, ['og_missing']),
     row('Dữ liệu cấu trúc', p.jsonld.join(', ') || null, ['jsonld_missing', 'home_schema']),
-    row('Ảnh', p.images === 0 ? 'Không có ảnh trong HTML' : p.imagesNoAlt ? `${p.imagesNoAlt}/${p.images} ảnh thiếu alt` : `${p.images} ảnh, đủ alt`, ['img_alt']),
+    row('Ảnh', p.images === 0 ? 'Không có ảnh trong HTML' : p.imagesNoAlt ? `${p.imagesNoAlt}/${p.images} ảnh thiếu alt` : `${p.images} ảnh, đủ alt`, ['img_alt', 'image_name', 'article_images']),
   ]
 }
 

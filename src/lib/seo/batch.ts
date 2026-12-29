@@ -1,5 +1,6 @@
 // Sửa hàng loạt (thay đổi 017): chọn các trang cần sửa trong một đợt cho một loại lỗi.
 // Hàm thuần; danh sách trang luôn do máy chủ tự lấy từ lần quét gần nhất, không nhận từ trình duyệt.
+import { duplicatePaths } from './auto'
 import { fixFieldOf, pathAllowed, type FixField } from './fixes'
 import type { Issue } from './rules'
 
@@ -18,7 +19,8 @@ export interface BatchPlan {
 
 /**
  * Trả null nếu loại lỗi này không sửa một lần bấm được (tiêu đề, mô tả cần nhập nội dung nên không làm hàng loạt).
- * Bỏ trang đã có bản sửa cùng trường, trang trùng, và đường dẫn không hợp lệ.
+ * Bỏ trang đã có bản sửa cùng trường, trang lặp trong danh sách, và đường dẫn không hợp lệ.
+ * Sửa canonical còn bỏ trang trùng nội dung, nên `issues` phải là mọi lỗi của web.
  */
 export function planBatch(
   site: string,
@@ -30,7 +32,7 @@ export function planBatch(
   const field = fixFieldOf(code)
   if (!field) return null
   const done = new Set(applied.filter(a => a.field === field).map(a => a.path))
-  const seen = new Set<string>()
+  const seen = new Set<string>(field === 'canonical' ? duplicatePaths(issues) : [])
   const todo: BatchPlan['items'] = []
   for (const i of issues) {
     if (i.code !== code || seen.has(i.path)) continue

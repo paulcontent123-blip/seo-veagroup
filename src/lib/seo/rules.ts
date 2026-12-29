@@ -18,6 +18,8 @@ export type IssueCode =
   | 'ssl_invalid' | 'ssl_expiring' | 'http_redirect'
   | 'canonical_pagination' | 'canonical_to_home' | 'analytics_missing' | 'soft_404' | 'host_duplicate'
   | 'sitemap_wrong_host' | 'server_error' | 'no_internal_links' | 'bot_redirect' | 'bot_content'
+  | 'content_duplicate' | 'content_empty' | 'h1_length' | 'url_long' | 'image_name'
+  | 'article_short' | 'article_headings' | 'article_images' | 'breadcrumb_missing'
 
 export interface Issue {
   code: IssueCode
@@ -42,7 +44,10 @@ export const ISSUE_LABEL: Record<IssueCode, string> = {
   canonical_not_https: 'Canonical không phải https tuyệt đối', canonical_multiple: 'Nhiều thẻ canonical',
   canonical_target_bad: 'Canonical trỏ vào trang hỏng', robots_meta_multiple: 'Nhiều thẻ meta robots',
   snippet_blocked: 'Chặn đoạn trích', viewport_missing: 'Thiếu viewport', mixed_content: 'Tải nội dung qua http',
-  lang_missing: 'Thiếu thuộc tính lang', url_format: 'Đường dẫn có gạch dưới hoặc chữ hoa',
+  lang_missing: 'Thiếu thuộc tính lang', url_format: 'Đường dẫn chưa chuẩn',
+  content_duplicate: 'Nội dung giống hệt trang khác', content_empty: 'HTML gần như không có nội dung', h1_length: 'H1 quá dài',
+  url_long: 'Đường dẫn quá dài', image_name: 'Tên ảnh không mô tả', article_short: 'Bài viết ngắn', article_headings: 'Bài ít đề mục',
+  article_images: 'Bài ít ảnh', breadcrumb_missing: 'Bài thiếu breadcrumb',
   home_schema: 'Trang chủ thiếu schema tổ chức', robots_blocks: 'robots.txt chặn Googlebot',
   robots_error: 'robots.txt lỗi máy chủ', robots_invalid: 'robots.txt không hợp lệ',
   robots_no_sitemap: 'robots.txt khai báo sitemap chưa đúng', bingbot_blocked: 'robots.txt chặn Bingbot',
@@ -67,6 +72,13 @@ export const HOME_CANONICAL_MIN = 3
 export const SSL_HIGH_DAYS = 7
 export const SSL_WARN_DAYS = 14
 export const ROBOTS_MAX_BYTES = 500 * 1024
+/** Ngưỡng theo tài liệu kế hoạch SEO (thay đổi 031): thông lệ, không phải quy định của Google. */
+export const CONTENT_MIN_WORDS = 50
+export const H1_MAX = 60
+export const URL_PATH_MAX = 70
+export const ARTICLE_MIN_WORDS = 1500
+export const ARTICLE_MIN_H2 = 3
+export const ARTICLE_MIN_IMAGES = 3
 
 export const HOW_TO: Partial<Record<IssueCode, string>> = {
   http_error: 'Sửa trang hoặc bỏ URL khỏi sitemap; nếu trang đã chuyển, đặt chuyển hướng 301.',
@@ -88,7 +100,16 @@ export const HOW_TO: Partial<Record<IssueCode, string>> = {
   viewport_missing: 'Thêm <meta name="viewport" content="width=device-width, initial-scale=1">.',
   mixed_content: 'Đổi địa chỉ ảnh, script, CSS sang https.',
   lang_missing: 'Thêm lang cho thẻ <html>, ví dụ lang="vi".',
-  url_format: 'Trang mới dùng chữ thường và gạch ngang. Đổi URL cũ thì phải đặt 301.',
+  url_format: 'Trang mới dùng chữ thường không dấu, ngăn cách bằng một gạch ngang. Đổi URL cũ thì phải đặt 301.',
+  content_duplicate: 'Viết nội dung riêng cho từng trang. Nếu cố ý làm web một trang thì bỏ các địa chỉ phụ khỏi sitemap.',
+  content_empty: 'Để máy chủ trả sẵn nội dung trong HTML (SSR hoặc dựng trước), hoặc viết thêm nội dung nếu trang đang rỗng.',
+  h1_length: `Rút H1 còn ${H1_MAX} ký tự trở xuống, giữ ý chính.`,
+  url_long: 'Trang mới đặt đường dẫn ngắn. Đổi URL cũ thì phải đặt 301.',
+  image_name: 'Đặt tên file ảnh mô tả nội dung, không dấu, nối bằng gạch ngang.',
+  article_short: `Bổ sung nội dung có ích cho đủ khoảng ${ARTICLE_MIN_WORDS} từ, không chèn chữ cho đủ số.`,
+  article_headings: `Chia bài thành ít nhất ${ARTICLE_MIN_H2} mục bằng thẻ H2.`,
+  article_images: `Thêm ảnh minh họa đúng nội dung, ít nhất ${ARTICLE_MIN_IMAGES} ảnh.`,
+  breadcrumb_missing: 'Thêm breadcrumb và JSON-LD BreadcrumbList vào giao diện bài viết.',
   home_schema: 'Thêm JSON-LD Organization và WebSite cho trang chủ.',
   robots_blocks: 'Gỡ dòng Disallow đang chặn trang cần lên Google.',
   robots_error: 'Sửa máy chủ để /robots.txt trả 200.',
@@ -193,6 +214,16 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
   const titles = count(p => p.title)
   const descs = count(p => p.description)
 
+  // Gom trang theo (web, mã băm nội dung). Đếm theo địa chỉ cuối: hai địa chỉ chuyển hướng về một trang không phải trùng.
+  const contentKey = (p: PageData) => (!p.error && p.status !== null && p.status < 400 && p.extra?.contentHash && (p.extra.words ?? 0) >= CONTENT_MIN_WORDS
+    ? `${hostOf(p.url)}|${p.extra.contentHash}` : null)
+  const finalOf = (p: PageData) => p.extra?.finalUrl ?? p.url
+  const sameContent = new Map<string, Map<string, string>>()   // mã → (địa chỉ cuối → đường dẫn)
+  for (const p of pages) {
+    const k = contentKey(p)
+    if (k) sameContent.set(k, (sameContent.get(k) ?? new Map()).set(finalOf(p), p.path))
+  }
+
   if (site) out.push(...siteIssues(site))
   const badTarget = new Map((site?.badCanonicals ?? []).map(b => [b.target, b.reason]))
 
@@ -237,7 +268,19 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
     if (p.robots && /\bnosnippet\b|max-snippet\s*:\s*0(?!\d)/i.test(p.robots)) add('snippet_blocked', 'medium', 'Trang không cho hiện đoạn trích', p.robots)
     let url: URL | null = null
     try { url = new URL(p.url) } catch { /* địa chỉ lạ: bỏ các luật theo URL */ }
-    if (url && /_|\p{Lu}/u.test(pathOf(url))) add('url_format', 'low', 'Đường dẫn có gạch dưới hoặc chữ hoa', p.path)
+    // Các luật của thay đổi 031 chỉ chạy trên bản quét đã có dữ kiện mới, để bản quét cũ không tự sinh lỗi.
+    const scanned031 = p.extra?.words !== undefined
+    if (url) {
+      const path = pathOf(url).normalize('NFC')
+      const wrong = [
+        /_|\p{Lu}/u.test(path) && 'gạch dưới hoặc chữ hoa',
+        scanned031 && path.includes('--') && 'hai gạch ngang liền nhau',
+        scanned031 && path.endsWith('-') && 'gạch ngang ở cuối',
+        scanned031 && /[\u0300-\u0303\u0306\u0309\u031b\u0323\u0302]|đ/i.test(path.normalize('NFD')) && 'dấu tiếng Việt',
+      ].filter(Boolean)
+      if (wrong.length) add('url_format', 'low', `Đường dẫn có ${wrong.join(', ')}`, p.path)
+      if (scanned031 && path.length > URL_PATH_MAX) add('url_long', 'low', `Đường dẫn ${path.length} ký tự (nên tối đa ${URL_PATH_MAX})`, p.path)
+    }
     if (url && isHomePath(url) && !(p.jsonld.some(t => ORG_TYPE.test(t)) && p.jsonld.includes('WebSite'))) {
       add('home_schema', 'low', 'Trang chủ thiếu schema Organization hoặc WebSite', p.jsonld.join(', ') || null)
     }
@@ -245,6 +288,30 @@ export function findIssues(pages: PageData[], site?: SiteChecks | null): Issue[]
 
     const x = p.extra
     if (!x || !url) continue
+    if (x.words !== undefined) {
+      const longH1 = p.h1.find(h => h.normalize('NFC').length > H1_MAX)
+      if (longH1) add('h1_length', 'low', `H1 ${longH1.normalize('NFC').length} ký tự (nên tối đa ${H1_MAX})`, longH1)
+
+      const k = contentKey(p)
+      const group = k ? sameContent.get(k)! : null
+      if (group && group.size > 1) {
+        const others = [...group].filter(([final]) => final !== finalOf(p)).map(([, path]) => path)
+        add('content_duplicate', 'high', `Phần chữ giống hệt ${others.length} trang khác của web`, others.slice(0, 3).join(', '))
+      }
+      if (x.words < CONTENT_MIN_WORDS && !(p.robots && /\bnoindex\b|\bnone\b/i.test(p.robots))) {
+        add('content_empty', 'medium', `HTML máy chủ trả về chỉ có ${x.words} từ (không tính menu, đầu trang, chân trang)`)
+      }
+      if (x.badImageNames?.length) add('image_name', 'low', `${x.badImageNames.length} tên ảnh không mô tả`, x.badImageNames.slice(0, 5).join(', '))
+
+      if (x.article && !isHomePath(url)) {
+        if (x.words < ARTICLE_MIN_WORDS) add('article_short', 'low', `Bài viết có ${x.words} từ (nên từ ${ARTICLE_MIN_WORDS})`)
+        if (x.h2 !== undefined && x.h2 < ARTICLE_MIN_H2) add('article_headings', 'low', `Bài viết có ${x.h2} thẻ H2 (nên từ ${ARTICLE_MIN_H2})`)
+        if (x.contentImages !== undefined && x.contentImages < ARTICLE_MIN_IMAGES) {
+          add('article_images', 'low', `Bài viết có ${x.contentImages} ảnh trong nội dung (nên từ ${ARTICLE_MIN_IMAGES})`)
+        }
+        if (x.breadcrumb === false) add('breadcrumb_missing', 'low', 'Bài viết không có breadcrumb trong HTML lẫn JSON-LD')
+      }
+    }
     const final = new URL(x.finalUrl ?? p.url)
     if (x.inSitemap && final.href !== url.href) add('sitemap_redirect', 'medium', 'URL trong sitemap chuyển sang địa chỉ khác', final.href)
     if (p.canonical && hostOf(p.canonical) === hostOf(p.url)) {

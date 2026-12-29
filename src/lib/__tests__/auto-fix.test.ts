@@ -24,6 +24,15 @@ describe('chế độ Tự sửa', () => {
     ], ON)
     expect(out.map(f => f.path)).toEqual(['/b'])
   })
+  it('trang trùng nội dung: không sửa canonical (mọi loại), vẫn sửa thẻ chia sẻ và trang khác', () => {
+    const out = autoFixes([
+      issue('canonical_to_home', '/a'), issue('canonical_missing', '/b'), issue('canonical_not_https', '/c'), issue('canonical_pagination', '/d'),
+      issue('og_missing', '/a'), issue('canonical_to_home', '/khac'),
+      // Lỗi trùng đứng sau lỗi canonical trong danh sách vẫn phải chặn được.
+      issue('content_duplicate', '/a'), issue('content_duplicate', '/b'), issue('content_duplicate', '/c'), issue('content_duplicate', '/d'),
+    ], [], ON)
+    expect(out).toEqual([{ path: '/a', field: 'share', value: 'auto' }, { path: '/khac', field: 'canonical', value: 'self' }])
+  })
 })
 
 it('lỗi nào cho tự sửa thì phải có cách sửa', () => {

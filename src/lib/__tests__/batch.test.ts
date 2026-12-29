@@ -34,6 +34,17 @@ describe('planBatch', () => {
     expect(planBatch(SITE, [iss('desc_missing', '/a')], [], 'desc_missing')).toBeNull()
     expect(planBatch(SITE, [iss('h1_missing', '/a')], [], 'h1_missing')).toBeNull()
   })
+  it('trang trùng nội dung: bỏ khỏi đợt sửa canonical, không tính vào tổng, vẫn sửa trang khác', () => {
+    const issues = [iss('canonical_to_home', '/a'), iss('canonical_to_home', '/b'), iss('content_duplicate', '/a')]
+    const p = planBatch(SITE, issues, [], 'canonical_to_home')!
+    expect(p.items.map(i => i.path)).toEqual(['/b'])
+    expect(p).toMatchObject({ remaining: 0, total: 1 })
+    expect(planBatch(SITE, [iss('canonical_missing', '/a'), iss('content_duplicate', '/a')], [], 'canonical_missing')).toMatchObject({ items: [], total: 0 })
+  })
+  it('trang trùng nội dung vẫn được sửa thẻ chia sẻ hàng loạt', () => {
+    const p = planBatch(SITE, [iss('og_missing', '/a'), iss('content_duplicate', '/a')], [], 'og_missing')!
+    expect(p.items.map(i => i.path)).toEqual(['/a'])
+  })
   it('bỏ đường dẫn không hợp lệ và web chưa cài gói', () => {
     expect(planBatch(SITE, [iss('og_missing', '/a?x=1'), iss('og_missing', '/ok')], [], 'og_missing')!.items.map(i => i.path)).toEqual(['/ok'])
     expect(planBatch('nothue.com', [iss('og_missing', '/a')], [], 'og_missing')!.items).toEqual([])
