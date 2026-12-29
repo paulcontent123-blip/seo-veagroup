@@ -37,7 +37,8 @@ export async function touchSignIn(userId: string): Promise<void> {
 }
 
 /** Ghi audit_log (service role, vì không có policy ghi cho người dùng). `diff` KHÔNG được chứa mật khẩu hay dữ liệu nhạy cảm. */
-export async function writeAuditLog(actorId: string, action: string, entity: string, entityId: string, diff: Record<string, unknown>): Promise<void> {
+/** `actorId` null: việc do lịch tự chạy, không có người thực hiện. */
+export async function writeAuditLog(actorId: string | null, action: string, entity: string, entityId: string, diff: Record<string, unknown>): Promise<void> {
   await createAdminClient().from('audit_log').insert({ actor_id: actorId, action, entity, entity_id: entityId, diff })
 }
 

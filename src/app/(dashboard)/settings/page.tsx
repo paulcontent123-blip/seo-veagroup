@@ -9,7 +9,7 @@ import { getSessionProfile } from '@/lib/users/session'
 import { loadDomainRows } from '@/lib/views'
 import { DomainManager, type DomainItem } from './domains/components'
 import { AlertTypeToggles } from './AlertTypeToggles'
-import { AlertEmailForm, ThresholdForm } from './forms'
+import { AlertEmailForm, ScanScheduleForm, ThresholdForm } from './forms'
 import { Ga4Mapping } from './ga4/components'
 import { GoogleConnect } from './google/components'
 import { KwpConnect } from './kwp/components'
@@ -17,6 +17,7 @@ import { creditsToday, getDailyLimit, loadKwpKey } from '@/lib/kwp/store'
 import { loadMode, loadServiceAccount } from '@/lib/google/store'
 import { createAdminClient } from '@/lib/supabase/admin'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
+import { loadScanSchedule } from '@/lib/jobs/seo-scan'
 import { ALERT_TYPE_LIST } from '@/lib/settings/alert-types'
 
 const input = 'w-full rounded-lg border border-line bg-bg px-3 py-2 text-xs text-muted'
@@ -98,7 +99,7 @@ export default async function SettingsPage() {
     const { data } = await (await createClient()).from('alert_rules').select('type, params, enabled')
     ruleRows = (data ?? []) as AlertRuleRow[]
   }
-  const openAlerts = me ? await repo.alerts() : []
+  const [openAlerts, scan] = me ? await Promise.all([repo.alerts(), createClient().then(loadScanSchedule)]) : [[], null]
 
   const allDomains = await listed
   const { params, disabled } = buildAlertConfig(ruleRows)
@@ -128,6 +129,14 @@ export default async function SettingsPage() {
           ? <KwpConnect connected={kwp.connected} dailyLimit={kwp.dailyLimit} usedToday={kwp.usedToday} />
           : <p className="text-xs text-muted">Chỉ quản trị viên được cấu hình kết nối.</p>}
       </Card>
+
+      {scan && (
+        <div id="lich-quet" className="scroll-mt-16">
+          <Card title="Lịch quét SEO" sub="Mỗi đêm 02:00 quét các web đã đến hạn, lần lượt từng web" badge={<Badge>{scan.schedule.paused ? 'Tạm dừng' : `${scan.schedule.everyDays} ngày một lần`}</Badge>}>
+            {isAdmin ? <ScanScheduleForm schedule={scan.schedule} /> : <p className="text-xs text-muted">Chỉ quản trị viên được đổi lịch.</p>}
+          </Card>
+        </div>
+      )}
 
       {me && (
         <Card title="Loại cảnh báo" sub={isAdmin ? 'Áp dụng cho mọi web, có hiệu lực ngay khi đổi' : 'Chỉ quản trị viên được đổi'}>

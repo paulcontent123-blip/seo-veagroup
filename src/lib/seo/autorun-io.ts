@@ -1,4 +1,4 @@
-// Nối `runAutoCycle` (thay đổi 028) với DB, web thật và nhật ký. Dùng chung cho nút Quét và (sau này) lịch quét tự động.
+// Nối `runAutoCycle` (thay đổi 028) với DB, web thật và nhật ký. Dùng chung cho nút Quét và lịch quét tự động (029).
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { writeAuditLog } from '@/lib/users/admin-api'
 import type { OverrideHistory } from './auto'
@@ -10,7 +10,7 @@ import { DEMO_SITE, loadAudit, runScan } from './store'
 /** Ngân sách thời gian báo web làm mới trong một lượt tự sửa (tổng cả trang chỉ có 60 giây). */
 const PUSH_BUDGET_MS = 20_000
 
-export function dbAutoStore(sb: SupabaseClient, userId: string): AutoStore {
+export function dbAutoStore(sb: SupabaseClient, userId: string | null): AutoStore {
   return {
     async getSetting(site) {
       const { data } = await sb.from('app_settings').select('value').eq('key', autoKeyFor(site)).maybeSingle()
@@ -42,7 +42,7 @@ export function dbAutoStore(sb: SupabaseClient, userId: string): AutoStore {
   }
 }
 
-export function dbAutoDeps(sb: SupabaseClient, userId: string): AutoDeps {
+export function dbAutoDeps(sb: SupabaseClient, userId: string | null): AutoDeps {
   return {
     scan: site => runScan(sb, site, userId),
     async issues(site) {
@@ -55,7 +55,7 @@ export function dbAutoDeps(sb: SupabaseClient, userId: string): AutoDeps {
   }
 }
 
-/** Quét một web; nếu Tự sửa của web đó đang bật thì sửa, quét lại và kiểm an toàn. Chạy với quyền của người bấm (Admin). */
-export function runWithAuto(sb: SupabaseClient, site: string, userId: string): Promise<AutoCycleResult> {
+/** Quét một web; nếu Tự sửa của web đó đang bật thì sửa, quét lại và kiểm an toàn. Chạy với quyền của người bấm (Admin), hoặc service role và `userId` null khi do lịch gọi. */
+export function runWithAuto(sb: SupabaseClient, site: string, userId: string | null): Promise<AutoCycleResult> {
   return runAutoCycle(site, dbAutoDeps(sb, userId), dbAutoStore(sb, userId))
 }

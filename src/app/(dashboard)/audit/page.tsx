@@ -16,6 +16,8 @@ import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { ScanButton } from './forms'
 import { RulesTab } from './RulesTab'
+import { ScanRunLine } from './ScanRunLine'
+import { loadScanSchedule } from '@/lib/jobs/seo-scan'
 import { buildAlertConfig, type AlertRuleRow } from '@/lib/jobs/rules-config'
 import { fmtDateTime } from '@/lib/format'
 import { perfPage } from '@/lib/perf'
@@ -70,8 +72,8 @@ async function AuditPage({ searchParams }: { searchParams: SP }) {
   }
   const scanned = loadAudit(sb, undefined, { text: false })
   const latest = loadLatestScans(sb)
-  const [me, domains, scans, audit, all, progress] = await Promise.all([
-    getSessionProfile(), repo.listDomains(), latest, scanned, loadAuditItems(repo, sb, { scanned, latest }), loadTrackingSummary(sb),
+  const [me, domains, scans, audit, all, progress, auto] = await Promise.all([
+    getSessionProfile(), repo.listDomains(), latest, scanned, loadAuditItems(repo, sb, { scanned, latest }), loadTrackingSummary(sb), loadScanSchedule(sb),
   ])
   const isAdmin = me?.role === 'admin'
 
@@ -119,6 +121,7 @@ async function AuditPage({ searchParams }: { searchParams: SP }) {
       <h1 className="sr-only">Audit</h1>
       <Tabs active="results" />
       <PageGuide here="audit" />
+      <ScanRunLine schedule={auto.schedule} last={auto.last} now={new Date().getTime()} />
       {/* Một khung lọc: loại (kèm số) ở trên, web, mức và cách xem ở dưới. */}
       <div className="rounded-xl border border-line bg-card text-xs">
         <div className="flex flex-wrap gap-x-1 border-b border-line px-2">

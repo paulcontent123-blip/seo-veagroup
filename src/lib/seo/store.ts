@@ -36,7 +36,7 @@ const scanRow = (r: any): ScanRow => ({
 
 /** Quét một site rồi thay toàn bộ trang đã lưu của site đó. Quét hỏng thì giữ dữ liệu cũ. */
 export async function runScan(sb: SupabaseClient, site: string, userId: string | null): Promise<{ pages: number } | { error: string }> {
-  const { data: scan, error } = await sb.from('seo_scans').insert({ site, started_by: userId }).select('id').single()
+  const { data: scan, error } = await sb.from('seo_scans').insert({ site, started_by: userId }).select('id, started_at').single()
   if (error || !scan) return { error: error?.message ?? 'Không tạo được lượt quét' }
   const finish = (patch: object) => sb.from('seo_scans').update({ finished_at: new Date().toISOString(), ...patch }).eq('id', scan.id)
   try {
@@ -51,6 +51,9 @@ export async function runScan(sb: SupabaseClient, site: string, userId: string |
     const done = await finish({ status: 'success', pages: rows.length, notes: result.notes, checks })
     // Chưa áp migration cột `checks`: vẫn ghi nhận lượt quét, chỉ thiếu các kiểm tra mới.
     if (done.error) await finish({ status: 'success', pages: rows.length, notes: result.notes })
+    // Thay đổi 029: chỉ `checks` của lượt mới nhất được đọc (loadChecks), nên dọn của lượt cũ để trang Audit không đọc thừa ngày càng nhiều.
+    // So `started_at` thay vì "khác id này": hai lượt chạy chồng nhau thì lượt cũ kết thúc sau không được xóa dữ kiện của lượt mới.
+    else await sb.from('seo_scans').update({ checks: {} }).eq('site', site).lt('started_at', scan.started_at).neq('checks', '{}')
     // Thay đổi 027: ghi nhận lỗi nào mới, đã sửa, quay lại. Không bao giờ làm hỏng lượt quét.
     await recordTracking(sb, site, { pages: result.pages, site: result.site }, at)
     return { pages: rows.length }

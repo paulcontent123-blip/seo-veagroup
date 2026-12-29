@@ -50,6 +50,21 @@ export function digest(alerts: NewAlert[], mock: boolean): { subject: string; te
   }
 }
 
+/** Báo khi chặn an toàn của Tự sửa kích hoạt trong lịch chạy đêm (thay đổi 029). Chưa cấu hình email thì bỏ qua; trang Audit vẫn hiện. */
+export async function notifyAutoFixReverted(sb: SupabaseClient, items: { site: string; reason: string }[]): Promise<void> {
+  if (!items.length || !emailConfigured()) return
+  try {
+    const setting = await loadEmailSetting(sb)
+    if (!setting.enabled || !setting.recipients.length) return
+    const r = await sendEmail(setting.recipients, `VEA SEO: Tự sửa đã hoàn tác và tự tắt ở ${items.length} web`, [
+      ...items.map(i => `• ${i.site}: ${i.reason}`), '', 'Kiểm tra các trang đó trên web trước khi bật lại Tự sửa.', `${process.env.APP_BASE_URL ?? ''}/audit`,
+    ].join('\n'))
+    if ('error' in r) console.error('[email]', r.error)
+  } catch (e) {
+    console.error('[email]', e)
+  }
+}
+
 /** Gửi tóm tắt cảnh báo Critical vừa mở. Lỗi gửi thư không làm hỏng việc đồng bộ. */
 export async function notifyCritical(sb: SupabaseClient, alerts: NewAlert[]): Promise<void> {
   if (!alerts.length || !emailConfigured()) return

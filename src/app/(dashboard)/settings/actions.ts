@@ -1,6 +1,7 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { emailConfigured, EMAIL_SETTING_KEY, loadEmailSetting, parseRecipients, sendEmail } from '@/lib/notify/email'
+import { parseSchedule, SCHEDULE_KEY } from '@/lib/jobs/seo-schedule'
 import { ALERT_TYPE_INFO, isAlertType } from '@/lib/settings/alert-types'
 import { thresholdSchema, toRuleParams } from '@/lib/settings/thresholds'
 import { createClient } from '@/lib/supabase/server'
@@ -59,6 +60,24 @@ export async function setAlertEnabled(type: string, enabled: boolean): Promise<S
   if (enabled) return { ok: `Đã bật cảnh báo ${label}. Web còn vượt ngưỡng sẽ hiện lại ở lần kiểm kế tiếp.` }
   if (closeError) return { ok: `Đã tắt cảnh báo ${label}. Chưa đóng được cảnh báo đang mở, hệ thống sẽ tự đóng ở lần kiểm kế tiếp.` }
   return { ok: `Đã tắt cảnh báo ${label}${closed ? `, đóng ${closed} cảnh báo` : ''}.` }
+}
+
+/** Lịch quét SEO (thay đổi 029): chu kỳ 3 hoặc 7 ngày, tạm dừng, và có cho lịch tự sửa hay không. Có hiệu lực từ đêm kế tiếp. */
+export async function saveScanSchedule(_prev: SettingsState, fd: FormData): Promise<SettingsState> {
+  const g = await requireAdmin()
+  if (!g.ok) return { error: g.error }
+  const cycle = String(fd.get('cycle') ?? '')
+  if (!['3', '7', 'pause'].includes(cycle)) return { error: 'Chu kỳ không hợp lệ' }
+  const sb = await createClient()
+  const { data } = await sb.from('app_settings').select('value').eq('key', SCHEDULE_KEY).maybeSingle()
+  const old = parseSchedule(data?.value)
+  // Tạm dừng thì nhớ chu kỳ cũ để bật lại không phải chọn từ đầu.
+  const value = { everyDays: cycle === 'pause' ? old.everyDays : cycle === '7' ? 7 : 3, paused: cycle === 'pause', autoFix: fd.get('autoFix') === 'on' }
+  const { error } = await sb.from('app_settings').upsert({ key: SCHEDULE_KEY, value }, { onConflict: 'key' })
+  if (error) return { error: error.message }
+  await writeAuditLog(g.me.userId, 'settings.seo_scan_schedule', 'app_settings', SCHEDULE_KEY, value)
+  revalidatePath('/settings'); revalidatePath('/audit')
+  return { ok: value.paused ? 'Đã tạm dừng lịch quét SEO' : `Đã lưu: quét mỗi web ${value.everyDays} ngày một lần` }
 }
 
 export async function saveAlertEmail(_prev: SettingsState, fd: FormData): Promise<SettingsState> {
