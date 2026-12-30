@@ -1,5 +1,6 @@
 import Link from 'next/link'
 import { notFound } from 'next/navigation'
+import { Suspense } from 'react'
 import { Panel } from '@/components/ui'
 import { getRepo } from '@/lib/repo'
 import { type AppliedRow, loadApplied } from '@/lib/seo/applied'
@@ -14,6 +15,7 @@ import { loadTracking } from '@/lib/seo/tracking-io'
 import { createClient } from '@/lib/supabase/server'
 import { getSessionProfile } from '@/lib/users/session'
 import { AutoFixPanel } from '../AutoFixPanel'
+import { DataGuidePanel } from '../DataGuidePanel'
 import { OnlyFix, SiteViews } from '../SiteViews'
 import { SpeedPanel } from '../SpeedPanel'
 import { TrackingPanel } from '../TrackingPanel'
@@ -82,6 +84,9 @@ export default async function SiteAuditPage({ params }: { params: Promise<{ site
 
       {scan?.status === 'failed' && <p className="rounded-lg border border-bad/30 bg-bad/10 px-4 py-2 text-sm text-bad">Lần quét gần nhất thất bại: {scan.error}</p>}
       {scan && scan.notes.length > 0 && <p className="text-xs text-muted">Ghi chú khi quét: {scan.notes.join(' · ')}</p>}
+
+      {/* Khối tự đọc số liệu và tự ẩn khi web đủ số; Suspense để trang không phải chờ. */}
+      {!isDemo && <Suspense fallback={null}><DataGuidePanel site={site} noAccess={noGscAccess(pages, gsc.data)} isAdmin={isAdmin} /></Suspense>}
 
       {canFix && <AutoFixPanel site={site} isDemo={isDemo} isAdmin={isAdmin} setting={autoSetting} preview={autoSetting.enabledAt ? null : previewAutoFixes(site, issues, applied, new Date().toISOString())} />}
 
