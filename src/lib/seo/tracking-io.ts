@@ -114,18 +114,18 @@ export async function loadGoogleFacts(sb: SupabaseClient, site?: string): Promis
 
 interface SpeedDbRow {
   site: string; url: string; tested_at: string; performance: number | string | null; lcp_ms: number | string | null
-  cls: number | string | null; images: unknown; tips: unknown; field: unknown; error: string | null
+  cls: number | string | null; fcp_ms?: number | string | null; tbt_ms?: number | string | null; images: unknown; tips: unknown; field: unknown; error: string | null
 }
 const IMAGES = z.array(z.object({ url: z.string(), bytes: z.number() }))
 const TIPS = z.array(z.object({ id: z.string(), title: z.string() }))
 const FIELD = z.object({ lcpMs: z.number().nullable(), cls: z.number().nullable() })
 /** Thiếu số giữ là null, không đổi thành 0. */
-const numberOrNull = (v: number | string | null) => (v === null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+const numberOrNull = (v: number | string | null | undefined) => (v === null || v === undefined || v === ''|| !Number.isFinite(Number(v)) ? null : Number(v))
 
 /** Số đo tốc độ (035), theo từng web. Chưa áp migration thì coi như không có số. */
 export async function loadSpeedFacts(sb: SupabaseClient, site?: string): Promise<Map<string, SpeedSample[]>> {
   const rows = await readFacts<SpeedDbRow>('seo_speed', (from, to) => {
-    const q = sb.from('seo_speed').select('site, url, tested_at, performance, lcp_ms, cls, images, tips, field, error')
+    const q = sb.from('seo_speed').select('site, url, tested_at, performance, lcp_ms, cls, fcp_ms, tbt_ms, images, tips, field, error')
     return (site ? q.eq('site', site) : q).order('site').order('url').order('tested_at').range(from, to)
   })
   const out = new Map<string, SpeedSample[]>()
@@ -134,6 +134,7 @@ export async function loadSpeedFacts(sb: SupabaseClient, site?: string): Promise
     out.set(r.site, list)
     list.push({
       url: r.url, testedAt: r.tested_at, performance: numberOrNull(r.performance), lcpMs: numberOrNull(r.lcp_ms), cls: numberOrNull(r.cls),
+      fcpMs: numberOrNull(r.fcp_ms), tbtMs: numberOrNull(r.tbt_ms),
       images: IMAGES.safeParse(r.images).data ?? null, tips: TIPS.safeParse(r.tips).data ?? [], field: FIELD.safeParse(r.field).data ?? null,
       error: r.error,
     })

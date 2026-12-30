@@ -17,6 +17,26 @@ type Metric = (typeof METRICS)[number]
 
 const levelOf = (m: Metric, v: number) => (v > m.bad ? { cls: 'text-bad', text: m.words[2] } : v > m.ok ? { cls: 'text-warn', text: m.words[1] } : { cls: 'text-ok', text: m.words[0] })
 
+// Điểm, FCP, TBT chỉ để xem (035, mục 4.6), không sinh lỗi. Ngưỡng theo Google Lighthouse.
+const GRADES = [{ cls: 'text-ok', text: 'Tốt' }, { cls: 'text-warn', text: 'Cần cải thiện' }, { cls: 'text-bad', text: 'Kém' }]
+const scoreGrade = (v: number) => GRADES[v >= 90 ? 0 : v >= 50 ? 1 : 2]
+const EXTRAS = [
+  { key: 'fcpMs', label: 'Thấy chữ hoặc hình đầu tiên', ok: 1800, bad: 3000, // Làm tròn lên tới 0,01 giây để số hiện ra không mâu thuẫn với mức (1.835 ms không thành "1,8 giây").
+    show: (v: number) => `${decimal(Math.ceil(v / 10) / 100, v % 100 ? 2 : 1)} giây`,
+    help: 'FCP: khách nhìn màn hình trống bao lâu trước khi có thứ đầu tiên hiện ra.' },
+  { key: 'tbtMs', label: 'Trang bị đơ khi đang tải', ok: 200, bad: 600, show: (v: number) => `${v} ms`,
+    help: 'TBT: tổng thời gian trang đang bận nên bấm vào chưa phản hồi (1000 ms là 1 giây).' },
+] as const
+
+function Graded({ label, value, show, grade }: { label: string; value: number | null; show: (v: number) => string; grade: (v: number) => { cls: string; text: string } }) {
+  return (
+    <>
+      <span className="text-muted">{label}: </span>
+      {value === null ? <span className="text-muted">chưa có dữ liệu</span> : <span className={`font-semibold ${grade(value).cls}`}>{show(value)} · {grade(value).text}</span>}
+    </>
+  )
+}
+
 /** Riêng một chỉ số: lần đo gần nhất vượt mức mà chưa có lần thứ hai xác nhận. */
 const awaitsSecond = (samples: SpeedSample[], key: Metric['key']) =>
   speedState(samples.map(s => ({ ...s, [key === 'lcpMs' ? 'cls' : 'lcpMs']: null }))).unconfirmed
@@ -39,6 +59,7 @@ function SpeedHelp({ single }: { single?: boolean }) {
     <details className="border-b border-line px-4 py-2 text-xs">
       <summary className="cursor-pointer text-accent">Các số này là gì, sửa thế nào?</summary>
       <ul className="mt-1 list-disc space-y-1 pl-4 text-muted">
+        <li><b>Điểm tốc độ</b> (0 đến 100): Google chấm chung cho cả trang. Tốt từ 90, kém khi dưới 50. Điểm này chỉ để xem, không sinh lỗi.</li>
         <li><b>Hiện nội dung chính</b> (Google gọi là LCP): khách chờ bao lâu thì thấy ảnh hoặc khối chữ lớn nhất. Tốt khi tối đa {decimal(LCP_OK_MS / 1000, 1)} giây, chậm khi trên {decimal(LCP_SLOW_MS / 1000, 1)} giây.</li>
         <li><b>Giật, nhảy bố cục</b> (CLS): nội dung bị xô đi khi đang tải, khách dễ bấm nhầm. Số càng nhỏ càng tốt, tốt khi tối đa {decimal(CLS_OK, 1)}.</li>
         <li><b>Sửa:</b> hệ thống không tự sửa được, người làm web phải sửa.{!single && ' Bấm vào từng trang bên dưới để xem việc cần làm.'}</li>
@@ -87,6 +108,11 @@ function SpeedRow({ site, page, single }: { site: string; page: AuditPage; singl
         <summary className="flex cursor-pointer list-none flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2 hover:bg-line/30">
           <span className="text-muted group-open:hidden">▸</span><span className="hidden text-muted group-open:inline">▾</span>
           <span className="min-w-0 flex-1 basis-40 break-all font-semibold">{readablePath(page.path)}</span>
+          {good && (
+            <span className="tabular basis-44">
+              <Graded label="Điểm tốc độ" value={good.performance} show={String} grade={scoreGrade} />
+            </span>
+          )}
           {good ? METRICS.map(m => {
             const value = good[m.key]
             const level = value === null ? null : levelOf(m, value)
@@ -103,6 +129,13 @@ function SpeedRow({ site, page, single }: { site: string; page: AuditPage; singl
 
         <div className="space-y-2 px-8 pb-3">
           {failed && <p className="break-words text-warn">Lần đo lúc {fmtDateTime(failed.testedAt)} bị lỗi: {failed.error}</p>}
+
+          {good && EXTRAS.map(m => (
+            <p key={m.key} className="tabular">
+              <Graded label={m.label} value={good[m.key] ?? null} show={m.show} grade={v => GRADES[v > m.bad ? 2 : v > m.ok ? 1 : 0]} />
+              <span className="block text-muted">{m.help} Tốt khi tối đa {m.show(m.ok)}, kém khi trên {m.show(m.bad)}. Chỉ để xem.</span>
+            </p>
+          ))}
 
           {good && METRICS.map(m => {
             const value = good[m.key]

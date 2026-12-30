@@ -22,8 +22,14 @@ const reply = (status: number, value: unknown) => vi.fn(async () => new Response
 describe('đọc kết quả PageSpeed', () => {
   it('rút điểm, LCP, CLS và ảnh trên 100 KB (đúng 100 KB thì không tính)', () => {
     expect(parsePagespeed(body())).toEqual({
-      performance: 57, lcpMs: 4713, cls: 0.123, images: [{ url: 'https://a.vn/to.png', bytes: 102401 }], tips: [], field: null, error: null,
+      performance: 57, lcpMs: 4713, cls: 0.123, fcpMs: null, tbtMs: null, images: [{ url: 'https://a.vn/to.png', bytes: 102401 }], tips: [], field: null, error: null,
     })
+  })
+
+  it('rút FCP, TBT theo mili giây; 0 là số thật, thiếu hay sai dạng là null', () => {
+    const audit = (numericValue?: unknown) => ({ title: 'T', score: 1, numericValue })
+    expect(parsePagespeed(body({ 'first-contentful-paint': audit(1834.5), 'total-blocking-time': audit(0) }))).toMatchObject({ fcpMs: 1835, tbtMs: 0, error: null })
+    expect(parsePagespeed(body({ 'first-contentful-paint': audit(), 'total-blocking-time': audit('x') }))).toMatchObject({ fcpMs: null, tbtMs: null, lcpMs: 4713, error: null })
   })
 
   it('không đọc được danh sách ảnh thì images là null, không có ảnh nặng thì []', () => {

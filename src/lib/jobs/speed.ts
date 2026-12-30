@@ -212,7 +212,7 @@ export function dbSpeedStore(sb: SupabaseClient): SpeedStore {
     async save(site, s) {
       must('seo_speed', await sb.from('seo_speed').insert({
         site, url: s.url, tested_at: s.testedAt, performance: s.performance, lcp_ms: s.lcpMs, cls: s.cls,
-        images: s.images, tips: s.tips, field: s.field, error: s.error,
+        fcp_ms: s.fcpMs ?? null, tbt_ms: s.tbtMs ?? null, images: s.images, tips: s.tips, field: s.field, error: s.error,
       }))
       // Bỏ bớt lỗi thì chỉ ghi log: số đo đã lưu xong, lần sau dọn tiếp.
       const old = await sb.from('seo_speed').select('tested_at').eq('site', site).eq('url', s.url).order('tested_at', { ascending: false }).range(KEEP, KEEP)

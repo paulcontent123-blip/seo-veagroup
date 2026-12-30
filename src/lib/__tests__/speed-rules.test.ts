@@ -146,6 +146,12 @@ describe('đọc seo_speed', () => {
     const out = await loadSpeedFacts(db({ data, error: null }))
     expect(out.get('a.com')![0]).toMatchObject({ performance: null, lcpMs: 0, cls: 0.3, images: null, tips: [], field: null })
   })
+  it('đọc fcp_ms, tbt_ms; dòng cũ để trống hai cột thì là null, không phải 0', async () => {
+    const row = { site: 'a.com', url: URL_A, tested_at: at(0), performance: 80, lcp_ms: 2000, cls: 0, images: [], tips: [], field: null, error: null }
+    const data = [{ ...row, fcp_ms: '1500', tbt_ms: 0 }, { ...row, fcp_ms: null, tbt_ms: null }, row]
+    const list = (await loadSpeedFacts(db({ data, error: null }))).get('a.com')!
+    expect(list.map(s => [s.fcpMs, s.tbtMs])).toEqual([[1500, 0], [null, null], [null, null]])
+  })
   it('chưa áp migration thì vẫn ghi nhận lượt quét', async () => {
     const log = vi.spyOn(console, 'error').mockImplementation(() => {})
     const writes: unknown[] = []

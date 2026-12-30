@@ -11,7 +11,7 @@ export type SpeedReading = Omit<SpeedSample, 'url' | 'testedAt'>
 export type SpeedResult = { kind: 'sample'; reading: SpeedReading } | { kind: 'quota' } | { kind: 'bad_key' }
 
 export const failedReading = (error: string): SpeedReading => ({
-  performance: null, lcpMs: null, cls: null, images: null, tips: [], field: null, error: error.slice(0, 300),
+  performance: null, lcpMs: null, cls: null, fcpMs: null, tbtMs: null, images: null, tips: [], field: null, error: error.slice(0, 300),
 })
 const failed = (error: string): SpeedResult => ({ kind: 'sample', reading: failedReading(error) })
 
@@ -90,10 +90,14 @@ export function parsePagespeed(body: unknown): SpeedReading {
   const cls = NUMERIC.safeParse(lh.audits['cumulative-layout-shift']).data?.numericValue
   if (lcp === undefined && cls === undefined) return failedReading('Google không trả số đo')
   const score = CATEGORY.safeParse(lh.categories).data?.performance.score
+  const fcp = NUMERIC.safeParse(lh.audits['first-contentful-paint']).data?.numericValue
+  const tbt = NUMERIC.safeParse(lh.audits['total-blocking-time']).data?.numericValue
   return {
     performance: score === undefined ? null : Math.round(score * 100),
     lcpMs: lcp === undefined ? null : Math.round(lcp),
     cls: cls === undefined ? null : Math.round(cls * 1000) / 1000,
+    fcpMs: fcp === undefined ? null : Math.round(fcp),
+    tbtMs: tbt === undefined ? null : Math.round(tbt),
     images: imagesOf(lh.audits['network-requests']),
     tips: tipsOf(lh.audits),
     field: fieldOf(loadingExperience),

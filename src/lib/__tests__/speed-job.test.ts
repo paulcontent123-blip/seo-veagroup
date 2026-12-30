@@ -155,6 +155,18 @@ describe('Đo ngay', () => {
 })
 
 describe('database', () => {
+  it('ghi FCP, TBT vào fcp_ms, tbt_ms; thiếu thì null', async () => {
+    const rows: unknown[] = []
+    const q = {
+      insert: async (row: unknown) => { rows.push(row); return { error: null } },
+      select: () => q, eq: () => q, order: () => q, range: async () => ({ data: [], error: null }),
+    }
+    const store = dbSpeedStore({ from: () => q } as unknown as SupabaseClient)
+    await store.save('a.vn', sample('https://a.vn/', 0, { fcpMs: 1800, tbtMs: 0 }))
+    await store.save('a.vn', sample('https://a.vn/', 0))
+    expect(rows).toMatchObject([{ fcp_ms: 1800, tbt_ms: 0 }, { fcp_ms: null, tbt_ms: null }])
+  })
+
   const sb = (error: { code: string; message: string } | null) =>
     ({ from: () => ({ select: () => ({ limit: async () => ({ data: error ? null : [], error }) }) }) }) as unknown as SupabaseClient
 

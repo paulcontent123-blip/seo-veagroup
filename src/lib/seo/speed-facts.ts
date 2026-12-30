@@ -20,6 +20,9 @@ export interface SpeedSample {
   performance: number | null
   lcpMs: number | null
   cls: number | null
+  /** Chỉ để xem, luật không dùng (035, mục 4.6). Lần đo cũ không có hai số này. */
+  fcpMs?: number | null
+  tbtMs?: number | null
   /** null: không đọc được danh sách ảnh (khác với [] là không có ảnh nào). */
   images: SpeedImage[] | null
   tips: SpeedTip[]
