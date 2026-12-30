@@ -1,5 +1,5 @@
 // Đo thời gian để tìm chỗ chậm trên Vercel (spec 026, mục 4.1). Chỉ chạy khi PERF_LOG=1; tắt thì mọi hàm chỉ gọi thẳng hàm gốc.
-// Chỉ ghi TÊN CỐ ĐỊNH và số mili giây vào console (Runtime Logs của Vercel). Không ghi tham số, email, khóa hay dữ liệu.
+// Chỉ ghi TÊN CỐ ĐỊNH, số mili giây và số dòng đọc được vào console (Runtime Logs của Vercel). Không ghi tham số, email, khóa hay dữ liệu.
 // Không import gì của máy chủ: dùng được cả ở middleware (Edge).
 
 const on = () => process.env.PERF_LOG === '1'
@@ -21,6 +21,17 @@ export function timed<T>(name: string, fn: () => Promise<T>): Promise<T> {
   if (!on()) return fn()
   const t = now()
   return fn().then(v => { emit(name, t); return v }, e => { emit(name, t); throw e })
+}
+
+/**
+ * Đo một lượt đọc database kèm số dòng: "[perf] tên 12ms 345rows". Luôn ghi, kể cả dưới MIN_LOG_MS, để không mất số dòng.
+ * Lỗi (ném ra, hoặc `count` trả undefined) thì chỉ ghi thời gian, không ghi số dòng; lỗi được ném lại nguyên vẹn.
+ */
+export function timedRows<T>(name: string, fn: () => Promise<T>, count: (result: T) => number | undefined): Promise<T> {
+  if (!on()) return fn()
+  const t = now()
+  const write = (rows?: number) => console.log(`[perf] ${label(name)} ${Math.round(now() - t)}ms${rows === undefined ? '' : ` ${rows}rows`}`)
+  return fn().then(v => { write(count(v)); return v }, e => { write(); throw e })
 }
 
 /** Bọc một hàm trang/layout để đo tổng thời gian chạy. */

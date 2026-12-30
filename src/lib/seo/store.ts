@@ -1,5 +1,6 @@
 // Đọc/ghi kết quả quét. Dùng được với client phiên người dùng (RLS) lẫn service role (script audit-all).
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { timedRows } from '../perf'
 import { crawlSite, type Target } from './crawl'
 import { attachGoogle, type AuditPage } from './google-facts'
 import type { PageData, PageExtra } from './parse'
@@ -88,7 +89,7 @@ async function trackSitemap(sb: SupabaseClient, site: string, pages: PageData[],
 async function loadChecks(sb: SupabaseClient, site?: string): Promise<Map<string, Checks>> {
   let q = sb.from('seo_scans').select('site, checks').eq('status', 'success').order('started_at', { ascending: false }).limit(site ? 1 : 300)
   if (site) q = q.eq('site', site)
-  const { data, error } = await q
+  const { data, error } = await timedRows('db.seo_scans.checks', async () => await q, r => (r.error ? undefined : r.data?.length ?? 0))
   const out = new Map<string, Checks>()
   if (error) {
     if (/checks/.test(error.message)) return out
@@ -119,16 +120,19 @@ export async function loadAudit(sb: SupabaseClient, site?: string, opts: { text?
 /** Cột đủ cho việc tìm lỗi; `text_sample` (đoạn chữ của trang) chỉ cần khi soạn bản nháp đề xuất. */
 const PAGE_COLS = 'site, url, path, status, error, title, description, h1, canonical, robots, og_title, has_og_image, jsonld, images, images_no_alt'
 
-async function loadPages(sb: SupabaseClient, site: string | undefined, text: boolean): Promise<{ site: string; page: PageData }[]> {
-  const out: { site: string; page: PageData }[] = []
-  for (let from = 0; ; from += 1000) {
-    let q = sb.from('seo_pages').select(text ? `${PAGE_COLS}, text_sample` : PAGE_COLS).order('site').order('url').range(from, from + 999)
-    if (site) q = q.eq('site', site)
-    const { data, error } = await q
-    if (error) throw new Error(error.message)
-    for (const r of (data ?? []) as unknown as { site: string }[]) out.push({ site: r.site, page: fromRow(r) })
-    if (!data || data.length < 1000) return out
-  }
+function loadPages(sb: SupabaseClient, site: string | undefined, text: boolean): Promise<{ site: string; page: PageData }[]> {
+  // Đo gộp mọi đợt 1000 dòng thành một dòng log.
+  return timedRows('db.seo_pages', async () => {
+    const out: { site: string; page: PageData }[] = []
+    for (let from = 0; ; from += 1000) {
+      let q = sb.from('seo_pages').select(text ? `${PAGE_COLS}, text_sample` : PAGE_COLS).order('site').order('url').range(from, from + 999)
+      if (site) q = q.eq('site', site)
+      const { data, error } = await q
+      if (error) throw new Error(error.message)
+      for (const r of (data ?? []) as unknown as { site: string }[]) out.push({ site: r.site, page: fromRow(r) })
+      if (!data || data.length < 1000) return out
+    }
+  }, rows => rows.length)
 }
 
 /** Lượt quét gần nhất của từng site. */

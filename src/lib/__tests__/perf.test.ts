@@ -1,5 +1,8 @@
+import type { SupabaseClient } from '@supabase/supabase-js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { instrument, logInstanceAge, MIN_LOG_MS, perfPage, timed } from '../perf'
+import { instrument, logInstanceAge, MIN_LOG_MS, perfPage, timed, timedRows } from '../perf'
+import { loadAudit } from '../seo/store'
+import { loadTrackingSummary } from '../seo/tracking-io'
 
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 let log: ReturnType<typeof vi.spyOn>
@@ -91,5 +94,81 @@ describe('PERF_LOG=1', () => {
   it('logInstanceAge ghi tuổi tiến trình', () => {
     logInstanceAge()
     expect(lines()[0]).toMatch(/^\[perf\] instance\.age \d+ms$/)
+  })
+})
+
+/** Database giả: mỗi bảng một mảng dòng, `range` cắt theo đợt; bảng trong `broken` trả lỗi. */
+function fakeDb(tables: Record<string, unknown[]>, broken: string[] = []) {
+  const query = (table: string) => {
+    let range: [number, number] | null = null
+    const chain: Record<string, unknown> = {}
+    for (const m of ['select', 'eq', 'order', 'limit']) chain[m] = () => chain
+    chain.range = (from: number, to: number) => { range = [from, to]; return chain }
+    chain.then = (ok: (v: unknown) => unknown, fail?: (e: unknown) => unknown) => {
+      const all = tables[table] ?? []
+      const result = broken.includes(table)
+        ? { data: null, error: { message: 'bí mật https://a.com' } }
+        : { data: range ? all.slice(range[0], range[1] + 1) : all, error: null }
+      return Promise.resolve(result).then(ok, fail)
+    }
+    return chain
+  }
+  return { from: query, rpc: (name: string) => query(name) } as unknown as SupabaseClient
+}
+
+const SITE = 'bi-mat.example'
+const many = (n: number, row: (i: number) => object) => Array.from({ length: n }, (_, i) => row(i))
+const tables = {
+  seo_pages: many(1500, i => ({ site: SITE, url: `https://${SITE}/${i}`, path: `/${i}`, status: 200 })),
+  seo_scans: [{ site: SITE, checks: {} }],
+  seo_index_status: many(2, i => ({ site: SITE, url: `https://${SITE}/${i}`, verdict: 'PASS' })),
+  gsc_page_queries: many(1001, i => ({ domain_id: 'd', page: `/${i}`, query: 'q', position: 1, synced_at: '2026-12-30T00:00:00Z', domains: { hostname: SITE } })),
+  seo_speed: [],
+  seo_tracking_summary: many(3, i => ({ site: `${i}.${SITE}` })),
+}
+/** Bỏ số mili giây (thay đổi theo máy) để so tên và số dòng. */
+const rowLines = () => lines().map(l => l.replace(/ \d+ms/, '')).sort()
+
+describe('số dòng của các lượt đọc trang Audit', () => {
+  it('timedRows ghi cả lượt đọc dưới ngưỡng thời gian', async () => {
+    process.env.PERF_LOG = '1'
+    await timedRows('db.x', async () => [1, 2], r => r.length)
+    expect(lines()).toHaveLength(1)
+    expect(lines()[0]).toMatch(/^\[perf\] db\.x \d+ms 2rows$/)
+  })
+  it('timedRows: lỗi được ném lại nguyên vẹn, không ghi số dòng', async () => {
+    process.env.PERF_LOG = '1'
+    const err = new Error('boom')
+    await expect(timedRows('db.x', () => Promise.reject(err), () => 1)).rejects.toBe(err)
+    expect(lines()[0]).toMatch(/^\[perf\] db\.x \d+ms$/)
+  })
+  it('PERF_LOG bật: mỗi lượt đọc một dòng, cộng dồn các đợt 1000, không lộ dữ liệu', async () => {
+    process.env.PERF_LOG = '1'
+    const sb = fakeDb(tables)
+    expect((await loadAudit(sb, SITE)).rows).toHaveLength(1500)
+    expect((await loadTrackingSummary(sb))?.size).toBe(3)
+    expect(rowLines()).toEqual([
+      '[perf] db.gsc_page_queries 1001rows',
+      '[perf] db.seo_index_status 2rows',
+      '[perf] db.seo_pages 1500rows',
+      '[perf] db.seo_scans.checks 1rows',
+      '[perf] db.seo_speed 0rows',
+      '[perf] db.seo_tracking_summary 3rows',
+    ])
+  })
+  it('PERF_LOG tắt: cùng kết quả, không ghi gì', async () => {
+    const sb = fakeDb(tables)
+    expect((await loadAudit(sb, SITE)).rows).toHaveLength(1500)
+    expect((await loadTrackingSummary(sb))?.size).toBe(3)
+    expect(lines()).toEqual([])
+  })
+  it('đọc hỏng: cách xử lý lỗi như cũ, dòng log chỉ có tên và thời gian', async () => {
+    process.env.PERF_LOG = '1'
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    expect((await loadAudit(fakeDb(tables, ['seo_speed']), SITE)).rows).toHaveLength(1500)
+    expect(rowLines()).toContain('[perf] db.seo_speed')
+    await expect(loadAudit(fakeDb(tables, ['seo_pages']), SITE)).rejects.toThrow('bí mật')
+    expect(lines().join('\n')).not.toContain('a.com')
+    error.mockRestore()
   })
 })

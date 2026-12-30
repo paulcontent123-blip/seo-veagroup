@@ -1,6 +1,7 @@
 // Đọc/ghi bảng theo dõi lỗi (thay đổi 027). Chưa áp migration thì mọi hàm trả null hoặc bỏ qua, không làm hỏng lượt quét.
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { z } from 'zod'
+import { timedRows } from '../perf'
 import { attachSpeed, speedObserved, type SpeedSample } from './speed-facts'
 import { attachGoogle, googleObserved, type AuditPage, type SiteFacts } from './google-facts'
 import type { PageData } from './parse'
@@ -40,7 +41,8 @@ export async function loadTracking(sb: SupabaseClient, site: string): Promise<Tr
 
 /** Tiến độ từng web cho trang Audit; null nếu chưa áp migration. */
 export async function loadTrackingSummary(sb: SupabaseClient): Promise<Map<string, Progress> | null> {
-  const { data, error } = await sb.rpc('seo_tracking_summary')
+  const { data, error } = await timedRows('db.seo_tracking_summary', async () => await sb.rpc('seo_tracking_summary'),
+    r => (r.error ? undefined : (r.data as unknown[] | null)?.length ?? 0))
   if (error) { if (missing(error)) return null; throw new Error(error.message) }
   return new Map(((data ?? []) as { site: string; fixed: number; open: number; reopened: number; high_fixed: number; high_open: number }[])
     .map(r => [r.site, { fixed: Number(r.fixed), open: Number(r.open), reopened: Number(r.reopened), highFixed: Number(r.high_fixed), highOpen: Number(r.high_open) }]))
@@ -53,14 +55,17 @@ type Rows = PromiseLike<{ data: unknown; error: { message: string } | null }>
 /** Đọc theo trang 1000 dòng. Đọc hỏng (chưa áp migration...) thì coi như không có số, chỉ ghi log. */
 async function readFacts<T>(label: string, query: (from: number, to: number) => Rows): Promise<T[]> {
   try {
-    const out: T[] = []
-    for (let from = 0; ; from += 1000) {
-      const { data, error } = await query(from, from + 999)
-      if (error) throw new Error(error.message)
-      const rows = (data ?? []) as T[]
-      out.push(...rows)
-      if (rows.length < 1000) return out
-    }
+    // `await` để lỗi vẫn rơi vào catch bên dưới. Đo gộp mọi đợt 1000 dòng thành một dòng log.
+    return await timedRows(`db.${label}`, async () => {
+      const out: T[] = []
+      for (let from = 0; ; from += 1000) {
+        const { data, error } = await query(from, from + 999)
+        if (error) throw new Error(error.message)
+        const rows = (data ?? []) as T[]
+        out.push(...rows)
+        if (rows.length < 1000) return out
+      }
+    }, out => out.length)
   } catch (e) {
     console.error('[seo/google]', label, e instanceof Error ? e.message : e)
     return []

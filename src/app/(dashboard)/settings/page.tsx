@@ -56,8 +56,10 @@ export default async function SettingsPage() {
   let live = false
   let kwp = { connected: false, dailyLimit: 0, usedToday: 0 }
   const repo = await getRepo()
-  const listed = repo.listDomains()
-  if (isAdmin) {
+
+  // Khối cấu hình: chỉ Admin mới đọc (và mới tạo client quản trị để hỏi khóa).
+  async function loadAdmin() {
+    if (!isAdmin) return
     const sb = await createClient()
     const [g, d, r, rows, emailSetting, keyEmail, mode, links, kwpState] = await Promise.all([
       sb.from('domain_groups').select('id, name').order('sort_order'),
@@ -96,18 +98,28 @@ export default async function SettingsPage() {
     })
   }
 
-  // Viewer không đi qua nhánh Admin ở trên nhưng vẫn xem được loại nào đang bật (RLS cho thành viên đọc alert_rules).
-  if (me && !isAdmin) {
+  // Viewer không đi qua loadAdmin nhưng vẫn xem được loại nào đang bật (RLS cho thành viên đọc alert_rules).
+  async function loadViewerRules() {
+    if (!me || isAdmin) return
     const { data } = await (await createClient()).from('alert_rules').select('type, params, enabled')
     ruleRows = (data ?? []) as AlertRuleRow[]
   }
-  const [openAlerts, scan] = me ? await Promise.all([repo.alerts(), createClient().then(loadScanSchedule)]) : [[], null]
 
   // Chỉ lấy việc có khóa hay không; khóa không rời máy chủ. undefined: đọc lỗi; null: chưa đo theo lịch lần nào.
   const hasSpeedKey = pageSpeedKey() !== undefined
-  const speedRun: SpeedRun | null | undefined = isAdmin ? await createClient().then(loadSpeedRun).catch(() => undefined) : null
+  const loadSpeed = async (): Promise<SpeedRun | null | undefined> =>
+    isAdmin ? createClient().then(loadSpeedRun).catch(() => undefined) : null
 
-  const allDomains = await listed
+  // Mọi lượt đọc chạy cùng một đợt, không lượt nào đợi lượt khác.
+  const [, , allDomains, openAlerts, scan, speedRun] = await Promise.all([
+    loadAdmin(),
+    loadViewerRules(),
+    repo.listDomains(),
+    me ? repo.alerts() : [],
+    me ? createClient().then(loadScanSchedule) : null,
+    loadSpeed(),
+  ])
+
   const { params, disabled } = buildAlertConfig(ruleRows)
   const alertTypes = ALERT_TYPE_LIST.map(type => ({ type, enabled: !disabled.has(type), open: openAlerts.filter(a => a.type === type).length }))
   const thresholds = {
