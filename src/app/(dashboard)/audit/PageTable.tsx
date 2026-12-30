@@ -3,7 +3,7 @@ import Link from 'next/link'
 import { useState } from 'react'
 import { Panel } from '@/components/ui'
 import { fmtDateTime, fmtNum, fmtPos } from '@/lib/format'
-import { pageHref, readablePath, type PageRow } from '@/lib/seo/by-page'
+import { noIndexReason, pageHref, readablePath, type PageRow } from '@/lib/seo/by-page'
 import type { FixWay } from '@/lib/seo/tracking'
 import { BY_HAND, isByHand, WAY_CHIP, wayName } from './way-style'
 
@@ -74,7 +74,7 @@ export function PageTable({ site, rows, common, scanned, noAccess, times }: { si
                   {noAccess ? <td colSpan={4} className="px-2 text-[11px] text-faint">Chưa có quyền Search Console</td> : (
                     <>
                       <td className="px-2 text-xs">
-                        {r.google.index === null ? <span title="Chưa tới lượt hỏi Google" className="whitespace-nowrap text-faint">Chưa hỏi</span> : (
+                        {r.google.index === null ? <span title={noIndexReason(site, r.ok).hint} className="whitespace-nowrap text-faint">{noIndexReason(site, r.ok).label}</span> : (
                           <span title={r.google.index.reason ?? undefined} className={`whitespace-nowrap font-semibold ${r.google.index.indexed ? 'text-ok' : 'text-warn'}`}>{r.google.index.indexed ? 'Đã index' : 'Chưa index'}</span>
                         )}
                       </td>

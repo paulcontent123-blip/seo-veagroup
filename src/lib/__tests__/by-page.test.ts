@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { beforeAfter, findPage, groupByPage, pageHref, readablePath } from '../seo/by-page'
-import { parsePage } from '../seo/parse'
+import { beforeAfter, findPage, groupByPage, noIndexReason, pageBases, pageHref, readablePath } from '../seo/by-page'
+import { emptyPage, parsePage } from '../seo/parse'
 import { findIssues, type Issue } from '../seo/rules'
 import type { SiteChecks } from '../seo/site-checks'
+import { DEMO_SITE } from '../seo/store'
 import type { TrackRow } from '../seo/tracking'
 
 const url = (p: string) => `https://a.com${p}`
@@ -45,6 +46,20 @@ describe('groupByPage: xem theo từng trang', () => {
   it('lỗi của trang không có trong danh sách trang không bị bỏ rơi', () => {
     const lost = { ...issues.find(i => i.code === 'title_missing')!, path: '/la' } as Issue
     expect(groupByPage(pages, [lost], null).common).toEqual([lost])
+  })
+})
+
+describe('vì sao trang chưa có trạng thái index', () => {
+  it('chỉ trang mã 200 là được hỏi Google', () => {
+    const list = [parsePage(good, url('/tot'), 200), parsePage('<p>x</p>', url('/mat'), 404), emptyPage(url('/chuyen'), 301, null), emptyPage(url('/hong'), null, 'timeout')]
+    expect(pageBases(list, null).map(p => p.ok)).toEqual([true, false, false, false])
+  })
+  it('mỗi trường hợp một câu', () => {
+    expect(noIndexReason('a.com', true)).toMatchObject({ label: 'Chưa hỏi', note: 'Chưa hỏi Google. Dự kiến có trong 7 ngày, hệ thống tự lấy.' })
+    expect(noIndexReason('a.com', false)).toEqual({ label: 'Không hỏi', hint: 'Trang đang lỗi hoặc chuyển hướng', note: 'Không hỏi Google vì trang đang lỗi hoặc chuyển hướng.' })
+  })
+  it('site mẫu không bao giờ được hỏi, kể cả trang lỗi', () => {
+    for (const ok of [true, false]) expect(noIndexReason(DEMO_SITE, ok)).toMatchObject({ label: 'Chưa hỏi', note: 'Site mẫu không hỏi Google.' })
   })
 })
 

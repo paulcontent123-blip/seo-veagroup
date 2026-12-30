@@ -4,7 +4,7 @@ import { Panel } from '@/components/ui'
 import { fmtDateTime, fmtNum, fmtPos } from '@/lib/format'
 import { getRepo } from '@/lib/repo'
 import { loadApplied } from '@/lib/seo/applied'
-import { beforeAfter, crawlTimes, findPage, noGscAccess, pageHref, pageKeywords, readablePath } from '@/lib/seo/by-page'
+import { beforeAfter, crawlTimes, findPage, noGscAccess, noIndexReason, pageHref, pageKeywords, readablePath } from '@/lib/seo/by-page'
 import { FIX_LABEL, isFixableSite } from '@/lib/seo/fixes'
 import { isIndexed, type AuditPage } from '@/lib/seo/google-facts'
 import type { PageData } from '@/lib/seo/parse'
@@ -52,26 +52,26 @@ function GooglePanel({ site, page, pages, noAccess }: { site: string; page: Audi
   const syncedAt = page.google?.siteQueries[0]?.syncedAt   // theo cả web: trang không có từ khóa vẫn biết số được lấy lúc nào
   return (
     <Panel title="Google" sub="Theo Search Console, số đã lấy về dashboard">
-      <dl className="grid gap-3 px-4 py-3 text-xs sm:grid-cols-2">
-        <div>
-          <dt className="font-semibold">Trạng thái index</dt>
-          <dd>{index
-            ? <><span className={isIndexed(index.verdict) ? 'text-ok' : 'text-warn'}>{isIndexed(index.verdict) ? 'Đã index' : 'Chưa index'}</span><span className="block text-muted">Lý do Google đưa ra: {index.coverageState ?? NO_DATA}</span></>
-            : <span className="text-muted">{NO_DATA}</span>}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold">Canonical Google chọn</dt>
-          <dd className="break-all text-muted">{index?.googleCanonical ?? NO_DATA}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold">Google đọc trang lần gần nhất</dt>
-          <dd className="text-muted">{index?.lastCrawlTime ? fmtDateTime(index.lastCrawlTime) : NO_DATA}</dd>
-        </div>
-        <div>
-          <dt className="font-semibold">Dashboard hỏi Google lúc</dt>
-          <dd className="text-muted">{index ? fmtDateTime(index.checkedAt) : NO_DATA}</dd>
-        </div>
-      </dl>
+      {!index ? <p className="px-4 py-3 text-xs text-muted">{noIndexReason(site, page.status === 200).note}</p> : (
+        <dl className="grid gap-3 px-4 py-3 text-xs sm:grid-cols-2">
+          <div>
+            <dt className="font-semibold">Trạng thái index</dt>
+            <dd><span className={isIndexed(index.verdict) ? 'text-ok' : 'text-warn'}>{isIndexed(index.verdict) ? 'Đã index' : 'Chưa index'}</span><span className="block text-muted">Lý do Google đưa ra: {index.coverageState ?? NO_DATA}</span></dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Canonical Google chọn</dt>
+            <dd className="break-all text-muted">{index.googleCanonical ?? NO_DATA}</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Google đọc trang lần gần nhất</dt>
+            <dd className="text-muted">{index.lastCrawlTime ? fmtDateTime(index.lastCrawlTime) : NO_DATA}</dd>
+          </div>
+          <div>
+            <dt className="font-semibold">Dashboard hỏi Google lúc</dt>
+            <dd className="text-muted">{fmtDateTime(index.checkedAt)}</dd>
+          </div>
+        </dl>
+      )}
       <div className="border-t border-line px-4 py-2 text-xs">
         <h3 className="font-semibold">Từ khóa của trang (28 ngày)</h3>
         <p className="text-muted">

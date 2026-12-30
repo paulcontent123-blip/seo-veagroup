@@ -15,7 +15,19 @@ export interface PageRow<I = Issue> {
   /** Theo bảng theo dõi: lỗi của trang đã sửa và còn mở. Cả hai bằng 0 khi chưa có dữ liệu. */
   fixed: number
   open: number
+  /** Lần quét gần nhất trang trả mã 200. Chỉ những trang này được hỏi Google (xem `loadPages` trong jobs/index-status). */
+  ok: boolean
   google: PageGoogleSummary
+}
+
+/** Trùng `DEMO_SITE` trong ./store (có test giữ khớp). Không nhập thẳng vì file này chạy cả trên trình duyệt. */
+const DEMO = 'demo'
+
+/** Vì sao một trang chưa có kết quả index: chữ ở bảng từng trang (`label`, `hint`) và ở trang chi tiết (`note`). */
+export function noIndexReason(site: string, ok: boolean): { label: string; hint: string; note: string } {
+  if (site === DEMO) return { label: 'Chưa hỏi', hint: 'Site mẫu không hỏi Google', note: 'Site mẫu không hỏi Google.' }
+  if (!ok) return { label: 'Không hỏi', hint: 'Trang đang lỗi hoặc chuyển hướng', note: 'Không hỏi Google vì trang đang lỗi hoặc chuyển hướng.' }
+  return { label: 'Chưa hỏi', hint: 'Chưa tới lượt hỏi Google', note: 'Chưa hỏi Google. Dự kiến có trong 7 ngày, hệ thống tự lấy.' }
 }
 
 /** Số Google của một trang. null là chưa có dữ liệu, không phải 0. */
@@ -92,7 +104,7 @@ const countWays = (issues: Pick<Issue, 'code'>[]) => {
 }
 
 /** Phần của một dòng trang không phụ thuộc bộ lọc: đủ nhỏ để gửi xuống trình duyệt (không có chữ của trang). */
-export type PageBase = Pick<PageRow, 'path' | 'title' | 'google' | 'fixed' | 'open'>
+export type PageBase = Pick<PageRow, 'path' | 'title' | 'ok' | 'google' | 'fixed' | 'open'>
 
 export function pageBases(pages: PageData[], tracking: TrackRow[] | null): PageBase[] {
   const progress = new Map<string, { fixed: number; open: number }>()
@@ -104,7 +116,7 @@ export function pageBases(pages: PageData[], tracking: TrackRow[] | null): PageB
   }
   const byPath = new Map<string, PageBase>()
   for (const p of pages) {
-    if (!byPath.has(p.path)) byPath.set(p.path, { path: p.path, title: p.title, google: googleSummary(p), ...(progress.get(p.path) ?? { fixed: 0, open: 0 }) })
+    if (!byPath.has(p.path)) byPath.set(p.path, { path: p.path, title: p.title, ok: p.status === 200, google: googleSummary(p), ...(progress.get(p.path) ?? { fixed: 0, open: 0 }) })
   }
   return [...byPath.values()]
 }
