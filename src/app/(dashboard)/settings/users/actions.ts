@@ -12,6 +12,8 @@ export type CreateState = { error?: string; results?: CreateResult[] } | null
 export type SimpleState = { error?: string; ok?: boolean } | null
 
 const roleSchema = z.enum(['viewer', 'admin'])
+// Database so uuid không phân biệt hoa thường còn JS thì có, nên đưa về chữ thường trước khi dùng.
+const idSchema = z.uuid().transform(s => s.toLowerCase())
 
 export async function createUsers(_prev: CreateState, fd: FormData): Promise<CreateState> {
   const g = await requireAdmin()
@@ -39,7 +41,7 @@ export async function createUsers(_prev: CreateState, fd: FormData): Promise<Cre
 export async function resetPassword(_prev: SimpleState, fd: FormData): Promise<SimpleState> {
   const g = await requireAdmin()
   if (!g.ok) return { error: g.error }
-  const id = z.uuid().safeParse(fd.get('userId'))
+  const id = idSchema.safeParse(fd.get('userId'))
   if (!id.success) return { error: 'Tài khoản không hợp lệ' }
   if (id.data === g.me.userId) return { error: 'Hãy đổi mật khẩu của chính bạn ở trang "Đổi mật khẩu"' }
   const password = String(fd.get('password') ?? '')
@@ -60,7 +62,7 @@ export async function resetPassword(_prev: SimpleState, fd: FormData): Promise<S
 async function changeProfile(userId: unknown, patch: { role: 'viewer' | 'admin' } | { status: 'active' | 'disabled' }): Promise<SimpleState> {
   const g = await requireAdmin()
   if (!g.ok) return { error: g.error }
-  const id = z.uuid().safeParse(userId)
+  const id = idSchema.safeParse(userId)
   if (!id.success) return { error: 'Tài khoản không hợp lệ' }
 
   // Phiên của chính Admin: RLS và trigger DB (Admin cuối, tự khóa) là chốt chặn thật.
